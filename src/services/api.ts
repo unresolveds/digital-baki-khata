@@ -131,4 +131,33 @@ export const api = {
     const data = await res.json();
     return data.settings;
   },
+
+  /**
+   * AI-powered auto-fill: sends one or more base64 receipt/product images to
+   * Claude for OCR + product/price recognition. Never throws on a "nothing
+   * detected" or backend-error outcome — both resolve with detected:false so
+   * the caller can show a non-blocking fallback notice instead of treating
+   * this optional convenience feature as a hard failure.
+   */
+  async extractTransactionDetails(images: string[]): Promise<{
+    detected: boolean;
+    description: string;
+    amount: number | null;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch('/api/ai/extract-transaction', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ images }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        return { detected: false, description: '', amount: null, error: data.error };
+      }
+      return { detected: data.detected, description: data.description || '', amount: data.amount ?? null };
+    } catch (err: any) {
+      return { detected: false, description: '', amount: null, error: err?.message };
+    }
+  },
 };

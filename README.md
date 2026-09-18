@@ -43,6 +43,8 @@ Vercel auto-detects this as a Next.js project — no `vercel.json` is needed.
      migrations need.
    - Optionally `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
      `TWILIO_WHATSAPP_NUMBER`, `SHOP_NAME`.
+   - Optionally `ANTHROPIC_API_KEY` for the AI transaction auto-fill feature
+     (below) — get one at https://console.anthropic.com/settings/keys.
 3. Deploy. The build command (`npm run build`) runs
    `prisma generate && prisma migrate deploy && next build`, so the schema
    is always up to date before the app starts serving traffic — no manual
@@ -51,6 +53,19 @@ Vercel auto-detects this as a Next.js project — no `vercel.json` is needed.
    database shouldn't be silently populated with sample contacts). To seed
    it once, run `DATABASE_URL=... DIRECT_URL=... npm run db:seed` locally
    against the production database, or skip it entirely for a real deployment.
+
+## AI transaction auto-fill
+
+In the new-transaction form, uploading one or more product/receipt photos
+(camera or file picker, up to 5 images) sends them to Claude
+(`app/api/ai/extract-transaction`) for OCR and product/price recognition,
+which auto-fills the description and amount fields. All auto-filled values
+stay fully editable, and a manual edit is never silently overwritten by a
+later re-analysis (e.g. after adding another photo). If nothing legible is
+found, the price is ambiguous, or `ANTHROPIC_API_KEY` isn't set, the form
+falls back to manual entry with a non-blocking notice — it never prevents
+saving a transaction. Only the first uploaded photo is kept as the
+transaction's stored receipt image; the rest are used for recognition only.
 
 ## Scripts
 

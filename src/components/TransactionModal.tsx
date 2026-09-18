@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Camera, Image as ImageIcon, MessageCircle, AlertCircle, CheckCircle2, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { X, Camera, Image as ImageIcon, MessageCircle, AlertCircle, CheckCircle2, ArrowDownLeft, ArrowUpRight, Sparkles, Loader2 } from 'lucide-react';
 import { Contact, ShopSettings, TransactionType, TransactionFlow } from '../types';
 import { api } from '../services/api';
 import { formatCurrency, compressImageFile, generateBakiMessage } from '../utils/helpers';
@@ -17,6 +17,8 @@ interface TransactionModalProps {
   onOpenNewContact: () => void;
 }
 
+const MAX_IMAGES = 5;
+
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   isOpen,
   onClose,
@@ -33,11 +35,20 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [flow, setFlow] = useState<TransactionFlow>(initialFlow);
   const [amount, setAmount] = useState<string>('');
   const [description, setDescription] = useState<string>('');
-  const [imageUrl, setImageUrl] = useState<string>('');
+  const [images, setImages] = useState<string[]>([]);
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [successInfo, setSuccessInfo] = useState<any | null>(null);
+
+  // AI auto-fill state. The last AI-suggested values are tracked so a
+  // later re-analysis (e.g. after adding/removing an image) only refills
+  // a field the user hasn't since edited by hand — auto-fill should help,
+  // never silently overwrite a deliberate manual correction.
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const lastAiDescriptionRef = useRef<string>('');
+  const lastAiAmountRef = useRef<string>('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -53,10 +64,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setType(initialType);
       setAmount('');
       setDescription('');
-      setImageUrl('');
+      setImages([]);
       setError(null);
       setSuccessInfo(null);
       setDate(new Date().toISOString().split('T')[0]);
+      setIsExtracting(false);
+      setAiNotice(null);
+      lastAiDescriptionRef.current = '';
+      lastAiAmountRef.current = '';
     }
   }, [isOpen, selectedContact, initialFlow, initialType, contacts]);
 
@@ -82,16 +97,67 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       })
     : '';
 
-  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Runs AI extraction across the full current image set and auto-fills
+  // description/amount — but only into fields still "pristine" (empty, or
+  // exactly equal to the last AI suggestion), so a value the user typed by
+  // hand is never silently overwritten by a later re-analysis.
+  const runAiExtraction = async (imageList: string[]) => {
+    if (imageList.length === 0) {
+      setAiNotice(null);
+      return;
+    }
+    setIsExtracting(true);
+    setAiNotice(null);
+    try {
+      const result = await api.extractTransactionDetails(imageList);
+      if (result.detected) {
+        setDescription((prev) => (prev === '' || prev === lastAiDescriptionRef.current ? result.description : prev));
+        lastAiDescriptionRef.current = result.description;
+
+        if (result.amount != null && result.amount > 0) {
+          const suggested = String(result.amount);
+          setAmount((prev) => (prev === '' || prev === lastAiAmountRef.current ? suggested : prev));
+          lastAiAmountRef.current = suggested;
+        } else {
+          // Confidence threshold not met (FRS §3): leave the amount field
+          // as-is for manual entry instead of guessing.
+          lastAiAmountRef.current = '';
+        }
+      } else {
+        setAiNotice('ছবিতে কোনো বিবরণ শনাক্ত করা যায়নি। অনুগ্রহ করে ম্যানুয়ালি লিখুন।');
+      }
+    } catch {
+      setAiNotice('ছবি বিশ্লেষণ করা যায়নি। অনুগ্রহ করে ম্যানুয়ালি লিখুন।');
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleImagesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = ''; // allow re-selecting the same file(s) later
+    if (files.length === 0) return;
+
+    if (images.length + files.length > MAX_IMAGES) {
+      setError(`একবারে সর্বোচ্চ ${MAX_IMAGES}টি ছবি যোগ করা যাবে।`);
+      return;
+    }
 
     try {
-      const compressed = await compressImageFile(file, 1000, 0.7);
-      setImageUrl(compressed);
-    } catch (err: any) {
+      const compressed = await Promise.all(files.map((f) => compressImageFile(f, 1200, 0.75)));
+      const nextImages = [...images, ...compressed];
+      setImages(nextImages);
+      setError(null);
+      await runAiExtraction(nextImages);
+    } catch {
       setError('ছবি প্রসেস করতে সমস্যা হয়েছে। অন্য ছবি নির্বাচন করুন।');
     }
+  };
+
+  const removeImage = (index: number) => {
+    const nextImages = images.filter((_, i) => i !== index);
+    setImages(nextImages);
+    runAiExtraction(nextImages);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -116,7 +182,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         flow,
         amount: numAmount,
         description,
-        imageUrl,
+        // The upload UI accepts several images to give the AI recognizer
+        // more to work with, but the transaction record keeps a single
+        // representative receipt image, matching the rest of the app
+        // (customer ledger, receipt viewer) — the first photo is saved.
+        imageUrl: images[0] || '',
         date: new Date(date).toISOString(),
       });
 
@@ -137,7 +207,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           setSuccessInfo(null);
           setAmount('');
           setDescription('');
-          setImageUrl('');
+          setImages([]);
+          setAiNotice(null);
+          lastAiDescriptionRef.current = '';
+          lastAiAmountRef.current = '';
         }}
         className="h-12 flex-1 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.98]"
       >
@@ -335,10 +408,134 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
           </div>
 
-          {/* 4. টাকার পরিমাণ ও কুইক চিপস */}
+          {/* 4. তারিখ ও ছবি / রসিদ সংযুক্তি — AI বিশ্লেষণ এর জন্য একাধিক ছবি নেওয়া যায় */}
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                পণ্য বা রসিদের ছবি (ঐচ্ছিক)
+              </label>
+              <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-600">
+                <Sparkles className="h-3 w-3" />
+                <span>AI স্বয়ংক্রিয় বিবরণ ও দাম সনাক্তকরণ</span>
+              </span>
+            </div>
+            <p className="mb-2 text-[11px] leading-snug text-slate-400">
+              একাধিক ছবি দিলে (যেমন কয়েকটি পণ্যের প্যাকেট বা রসিদের একাধিক অংশ) AI সবগুলো
+              বিশ্লেষণ করে বিবরণ ও দাম আন্দাজ করবে — প্রথম ছবিটি লেনদেনের সাথে সংরক্ষিত হবে।
+            </p>
+
+            <div className="flex items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple
+                onChange={handleImagesChange}
+                className="hidden"
+              />
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleImagesChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                disabled={images.length >= MAX_IMAGES}
+                className="flex h-12 flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Camera className="h-4 w-4 text-slate-500" />
+                <span>ক্যামেরা</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={images.length >= MAX_IMAGES}
+                className="flex h-12 flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ImageIcon className="h-4 w-4 text-slate-500" />
+                <span>ফাইল (একাধিক)</span>
+              </button>
+            </div>
+
+            {/* Thumbnails with per-image delete */}
+            {images.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {images.map((src, index) => (
+                  <div key={index} className="relative">
+                    <img
+                      src={src}
+                      alt={`ছবি ${index + 1}`}
+                      className="h-16 w-16 rounded-lg border border-slate-300 object-cover shadow-xs"
+                    />
+                    {index === 0 && (
+                      <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded bg-slate-900/80 px-1 text-[9px] font-medium leading-tight text-white">
+                        সংরক্ষিত হবে
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeImage(index)}
+                      className="absolute -right-1.5 -top-1.5 rounded-full bg-rose-600 p-1 text-white shadow-xs hover:bg-rose-700"
+                      title="ছবি মুছুন"
+                      aria-label={`ছবি ${index + 1} মুছুন`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Loading state while Claude analyzes the images */}
+            {isExtracting && (
+              <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>AI ছবি বিশ্লেষণ করছে, একটু অপেক্ষা করুন...</span>
+              </div>
+            )}
+
+            {/* Non-blocking fallback notice — recognition failing or finding
+                nothing never prevents manually filling in the form. */}
+            {!isExtracting && aiNotice && (
+              <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <span>{aiNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setAiNotice(null)}
+                  className="shrink-0 text-amber-400 hover:text-amber-600"
+                  aria-label="বন্ধ করুন"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 5. বিবরণ / মালের ফর্দ / নোট */}
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              বিবরণ / পণ্যের নাম (ঐচ্ছিক)
+              {isExtracting && <span className="ml-1 font-normal text-emerald-600">— AI দিয়ে পূরণ হচ্ছে...</span>}
+            </label>
+            <input
+              type="text"
+              id="input-tx-description"
+              placeholder="যেমন: মিনিকেট চাল ২৫ কেজি, সোয়াবিন তেল ৫ লিটার — অথবা ছবি দিন, AI নিজে পূরণ করবে"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          {/* 6. টাকার পরিমাণ ও কুইক চিপস */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               টাকার পরিমাণ (৳) <span className="text-rose-500">*</span>
+              {isExtracting && <span className="ml-1 font-normal text-emerald-600">— AI দিয়ে পূরণ হচ্ছে...</span>}
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-lg font-bold text-slate-400">
@@ -384,93 +581,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
           </div>
 
-          {/* 5. বিবরণ / মালের ফর্দ / নোট */}
+          {/* 7. তারিখ */}
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              বিবরণ / পণ্যের নাম (ঐচ্ছিক)
-            </label>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">তারিখ</label>
             <input
-              type="text"
-              id="input-tx-description"
-              placeholder="যেমন: মিনিকেট চাল ২৫ কেজি, সোয়াবিন তেল ৫ লিটার"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
-          {/* 6. তারিখ ও ছবি / রসিদ সংযুক্তি */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">তারিখ</label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                কাগজের রসিদ / মেমো ছবি
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageChange}
-                  className="hidden"
-                />
-                <input
-                  ref={cameraInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleImageChange}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="flex h-12 flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.98]"
-                >
-                  <Camera className="h-4 w-4 text-slate-500" />
-                  <span>ক্যামেরা</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex h-12 flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.98]"
-                >
-                  <ImageIcon className="h-4 w-4 text-slate-500" />
-                  <span>ফাইল</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Attached Image Preview */}
-          {imageUrl && (
-            <div className="relative inline-block">
-              <img
-                src={imageUrl}
-                alt="রসিদের ছবি"
-                className="h-20 w-20 rounded-lg border border-slate-300 object-cover shadow-xs"
-              />
-              <button
-                type="button"
-                onClick={() => setImageUrl('')}
-                className="absolute -right-2 -top-2 rounded-full bg-rose-600 p-1.5 text-white shadow-xs hover:bg-rose-700"
-                title="ছবি মুছুন"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )}
-
-          {/* 7. Live WhatsApp Notification Preview */}
+          {/* 8. Live WhatsApp Notification Preview */}
           {type === 'credit' && currentContact && numAmount > 0 && (
             <div className="space-y-1.5 rounded-xl border border-emerald-200/90 bg-emerald-50/70 p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-1 font-semibold text-emerald-800">
