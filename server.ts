@@ -2,13 +2,18 @@ import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
+<<<<<<< HEAD
 import { db } from './server/db';
 import { sendWhatsAppNotification } from './server/whatsapp';
+=======
+import { createApiApp } from './server/app';
+>>>>>>> master
 
 dotenv.config();
 
 const PORT = 3000;
 
+<<<<<<< HEAD
 async function startServer() {
   const app = express();
 
@@ -179,6 +184,16 @@ async function startServer() {
       res.status(500).json({ success: false, error: err.message });
     }
   });
+=======
+/**
+ * Traditional long-running Node server, used for local dev (`npm run dev`)
+ * and for hosting this app outside Vercel (Docker, a VPS, etc. via
+ * `npm run build` + `npm start`). On Vercel, api/index.ts is the entry
+ * point instead and this file is never invoked.
+ */
+async function startServer() {
+  const app = createApiApp();
+>>>>>>> master
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== 'production') {

@@ -1,19 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Search, 
-  UserPlus, 
-  WalletCards, 
-  ArrowDownLeft, 
-  ArrowUpRight, 
-  History, 
-  RefreshCw, 
-  CheckCircle2, 
-  MessageCircle,
-  AlertCircle
+import {
+  Search,
+  UserPlus,
+  ArrowDownLeft,
+  ArrowUpRight,
+  History,
+  RefreshCw,
+  CheckCircle2,
 } from 'lucide-react';
 import { Contact, Transaction, ShopSettings, DashboardStats } from './types';
 import { api } from './services/api';
 import { Navbar } from './components/Navbar';
+import { BottomNav } from './components/BottomNav';
 import { StatsCards } from './components/StatsCards';
 import { ContactCard } from './components/ContactCard';
 import { TransactionModal } from './components/TransactionModal';
@@ -39,7 +37,7 @@ export default function App() {
   });
   const [settings, setSettings] = useState<ShopSettings>({
     shopName: 'মেসার্স সুজন স্টোর',
-    ownerName: 'মোঃ সুজন মিয়া',
+    ownerName: 'মোঃ সুজন মিয়া',
     phone: '01712345678',
     address: 'নতুন বাজার, ঢাকা',
     twilioConfigured: false,
@@ -133,12 +131,12 @@ export default function App() {
   const handleTransactionSuccess = async (result: any) => {
     await loadData();
     const flowText = result.transaction.flow === 'in' ? 'জমা (Paici)' : 'বাকি (Dici)';
-    showToast(`${flowText} এন্ট্রি সফল হয়েছে!`);
+    showToast(`${flowText} এন্ট্রি সফল হয়েছে!`);
   };
 
   const handleNewContactSuccess = async (newContact: Contact) => {
     await loadData();
-    showToast(`কাস্টমার '${newContact.name}' সফলভাবে যুক্ত হয়েছে!`);
+    showToast(`কাস্টমার '${newContact.name}' সফলভাবে যুক্ত হয়েছে!`);
     // Optionally open transaction directly for this new customer
     handleOpenTransaction(newContact, 'out', 'credit');
   };
@@ -147,9 +145,9 @@ export default function App() {
     try {
       await api.deleteTransaction(id);
       await loadData();
-      showToast('লেনদেনটি মুছে ফেলা হয়েছে। ব্যালেন্স আপডেট করা হয়েছে।');
+      showToast('লেনদেনটি মুছে ফেলা হয়েছে। ব্যালেন্স আপডেট করা হয়েছে।');
     } catch (err: any) {
-      alert('লেনদেন মুছতে সমস্যা হয়েছে: ' + err.message);
+      alert('লেনদেন মুছতে সমস্যা হয়েছে: ' + err.message);
     }
   };
 
@@ -158,18 +156,24 @@ export default function App() {
       await api.deleteContact(id);
       await loadData();
       setIsCustomerDetailOpen(false);
-      showToast('কাস্টমার একাউন্ট ও সকল রেকর্ড মুছে ফেলা হয়েছে।');
+      showToast('কাস্টমার একাউন্ট ও সকল রেকর্ড মুছে ফেলা হয়েছে।');
     } catch (err: any) {
-      alert('কাস্টমার মুছতে সমস্যা হয়েছে: ' + err.message);
+      alert('কাস্টমার মুছতে সমস্যা হয়েছে: ' + err.message);
     }
   };
 
+  const tabs: { key: 'all' | 'baki' | 'settled'; label: string; count: number }[] = [
+    { key: 'all', label: 'সব কাস্টমার', count: contacts.length },
+    { key: 'baki', label: 'বাকি আছে', count: stats.contactsWithBaki },
+    { key: 'settled', label: 'পরিশোধিত', count: contacts.length - stats.contactsWithBaki },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900 pb-20 sm:pb-8">
-      {/* Toast Notification */}
+    <div className="flex min-h-[100dvh] flex-col bg-slate-50 font-sans text-slate-900">
+      {/* Toast — above the tab bar on phones, top-right on desktop */}
       {toastMessage && (
-        <div className="fixed top-20 right-4 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm animate-in fade-in slide-in-from-top-4 duration-200">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="animate-toast fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-2xl bg-slate-900 px-4 py-3 text-xs text-white shadow-xl sm:text-sm lg:bottom-auto lg:left-auto lg:right-4 lg:top-20 lg:translate-x-0">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -182,8 +186,8 @@ export default function App() {
         onOpenNewTransaction={() => handleOpenTransaction(null, 'out', 'credit')}
       />
 
-      {/* Main Content Body */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      {/* Main Content Body — bottom padding clears the fixed tab bar + home indicator */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10">
         {/* Top Summary Metric Cards */}
         <StatsCards
           stats={stats}
@@ -191,116 +195,120 @@ export default function App() {
           onQuickDici={() => handleOpenTransaction(null, 'out', 'credit')}
         />
 
-        {/* Action Header & Filter Tabs */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs mb-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            {/* Search Input */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+        {/* Primary actions — full-thumb targets, phones and tablets only */}
+        <div className="mb-5 grid grid-cols-2 gap-3 lg:hidden">
+          <button
+            type="button"
+            onClick={() => handleOpenTransaction(null, 'in', 'credit')}
+            className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-sm font-bold text-white shadow-sm shadow-emerald-600/25 transition-transform active:scale-[0.97]"
+          >
+            <ArrowDownLeft className="h-5 w-5" />
+            <span>টাকা পেলাম</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleOpenTransaction(null, 'out', 'credit')}
+            className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-rose-600 text-sm font-bold text-white shadow-sm shadow-rose-600/25 transition-transform active:scale-[0.97]"
+          >
+            <ArrowUpRight className="h-5 w-5" />
+            <span>বাকি দিলাম</span>
+          </button>
+        </div>
+
+        {/* Search & Filters */}
+        <div className="mb-5 space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs sm:p-4 lg:mb-6">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
-                type="text"
+                type="search"
                 id="input-search-customers"
-                placeholder="কাস্টমারের নাম বা মোবাইল নম্বর দিয়ে খুঁজুন..."
+                placeholder="নাম বা মোবাইল নম্বর দিয়ে খুঁজুন..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white text-slate-900 transition-all"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-10 text-sm text-slate-900 transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-slate-600"
+                  aria-label="খোঁজা বাতিল"
+                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-600"
                 >
                   ✕
                 </button>
               )}
             </div>
 
-            {/* Filter Tabs & History Button */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-600">
-                <button
-                  onClick={() => setActiveTab('all')}
-                  className={`px-3 py-1.5 rounded-lg transition-colors ${
-                    activeTab === 'all'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'hover:text-slate-900'
-                  }`}
-                >
-                  সব কাস্টমার ({contacts.length})
-                </button>
-                <button
-                  onClick={() => setActiveTab('baki')}
-                  className={`px-3 py-1.5 rounded-lg transition-colors ${
-                    activeTab === 'baki'
-                      ? 'bg-rose-50 text-rose-700 shadow-xs'
-                      : 'hover:text-slate-900'
-                  }`}
-                >
-                  বাকি আছে ({stats.contactsWithBaki})
-                </button>
-                <button
-                  onClick={() => setActiveTab('settled')}
-                  className={`px-3 py-1.5 rounded-lg transition-colors ${
-                    activeTab === 'settled'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'hover:text-slate-900'
-                  }`}
-                >
-                  পরিশোধিত ({contacts.length - stats.contactsWithBaki})
-                </button>
-              </div>
+            <button
+              onClick={loadData}
+              disabled={isLoading}
+              aria-label="তথ্য রিফ্রেশ করুন"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-400 transition-colors hover:bg-slate-50 hover:text-slate-700 active:scale-95"
+              title="তথ্য রিফ্রেশ করুন"
+            >
+              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin text-emerald-600' : ''}`} />
+            </button>
+          </div>
 
-              {/* View All Ledger History */}
-              <button
-                onClick={() => setIsAllTxsOpen(true)}
-                id="btn-view-all-txs"
-                className="py-1.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                title="দোকানের সকল লেনদেন তালিকা"
-              >
-                <History className="w-3.5 h-3.5 text-slate-500" />
-                <span>সব লেনদেন ({transactions.length})</span>
-              </button>
-
-              {/* Refresh Data */}
-              <button
-                onClick={loadData}
-                disabled={isLoading}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                title="তথ্য রিফ্রেশ করুন"
-              >
-                <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-emerald-600' : ''}`} />
-              </button>
+          {/* Segmented filter — scrolls sideways on narrow screens instead of wrapping */}
+          <div className="flex items-center gap-2">
+            <div className="scrollbar-none flex flex-1 items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 text-xs font-semibold text-slate-600">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 transition-colors ${
+                    activeTab === tab.key
+                      ? tab.key === 'baki'
+                        ? 'bg-rose-50 text-rose-700 shadow-xs'
+                        : 'bg-white text-slate-900 shadow-xs'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label} ({tab.count})
+                </button>
+              ))}
             </div>
+
+            <button
+              onClick={() => setIsAllTxsOpen(true)}
+              id="btn-view-all-txs"
+              className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 lg:flex"
+              title="দোকানের সকল লেনদেন তালিকা"
+            >
+              <History className="h-3.5 w-3.5 text-slate-500" />
+              <span>সব লেনদেন ({transactions.length})</span>
+            </button>
           </div>
         </div>
 
         {/* Customer Cards Grid */}
         {isLoading && contacts.length === 0 ? (
-          <div className="py-20 text-center text-slate-400 space-y-3">
-            <RefreshCw className="w-8 h-8 mx-auto animate-spin text-emerald-600" />
+          <div className="space-y-3 py-20 text-center text-slate-400">
+            <RefreshCw className="mx-auto h-8 w-8 animate-spin text-emerald-600" />
             <p className="text-sm">খাতার হিসাব লোড হচ্ছে...</p>
           </div>
         ) : filteredContacts.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
-            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400 mb-3">
-              <UserPlus className="w-6 h-6" />
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center sm:p-12">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+              <UserPlus className="h-6 w-6" />
             </div>
-            <h3 className="text-base font-bold text-slate-800">কোনো কাস্টমার পাওয়া যায়নি</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              {searchQuery 
-                ? `'${searchQuery}' দিয়ে কোনো খদ্দের পাওয়া যায়নি। অন্য নাম বা ফোন নম্বর দিয়ে চেষ্টা করুন।`
-                : 'আপনার খাতা খাতায় এখনো কোনো কাস্টমার এন্ট্রি নেই। নিচের বাটনে ক্লিক করে প্রথম কাস্টমার যোগ করুন।'}
+            <h3 className="text-base font-bold text-slate-800">কোনো কাস্টমার পাওয়া যায়নি</h3>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+              {searchQuery
+                ? `'${searchQuery}' দিয়ে কোনো খদ্দের পাওয়া যায়নি। অন্য নাম বা ফোন নম্বর দিয়ে চেষ্টা করুন।`
+                : 'আপনার খাতা খাতায় এখনো কোনো কাস্টমার এন্ট্রি নেই। নিচের বাটনে ক্লিক করে প্রথম কাস্টমার যোগ করুন।'}
             </p>
             <button
               onClick={() => setIsNewContactOpen(true)}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs"
+              className="mt-4 inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs transition-transform hover:bg-emerald-700 active:scale-95"
             >
-              <UserPlus className="w-4 h-4" />
+              <UserPlus className="h-4 w-4" />
               <span>নতুন কাস্টমার যোগ করুন</span>
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 lg:gap-4">
             {filteredContacts.map((contact) => (
               <ContactCard
                 key={contact._id || contact.id}
@@ -317,42 +325,15 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating Bottom Quick Action Bar on Mobile / Desktop */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 bg-slate-900/90 backdrop-blur text-white px-3 py-2 rounded-2xl shadow-xl flex items-center gap-2 border border-slate-700/50">
-        <button
-          onClick={() => handleOpenTransaction(null, 'in', 'credit')}
-          className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-colors"
-        >
-          <ArrowDownLeft className="w-4 h-4" />
-          <span>টাকা পেলাম</span>
-        </button>
-
-        <button
-          onClick={() => handleOpenTransaction(null, 'out', 'credit')}
-          className="py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-colors"
-        >
-          <ArrowUpRight className="w-4 h-4" />
-          <span>বাকি দিলাম</span>
-        </button>
-
-        <div className="w-px h-5 bg-slate-700"></div>
-
-        <button
-          onClick={() => setIsNewContactOpen(true)}
-          className="p-2 rounded-xl hover:bg-slate-800 text-slate-300 hover:text-white transition-colors"
-          title="নতুন কাস্টমার"
-        >
-          <UserPlus className="w-4 h-4" />
-        </button>
-
-        <button
-          onClick={() => setIsAllTxsOpen(true)}
-          className="p-2 rounded-xl hover:bg-slate-800 text-slate-300 hover:text-white transition-colors"
-          title="সকল লেনদেন"
-        >
-          <History className="w-4 h-4" />
-        </button>
-      </div>
+      {/* Native-style tab bar (phones / small tablets) */}
+      <BottomNav
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onNewEntry={() => handleOpenTransaction(null, 'out', 'credit')}
+        onOpenHistory={() => setIsAllTxsOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        bakiCount={stats.contactsWithBaki}
+      />
 
       {/* Modals */}
       <TransactionModal

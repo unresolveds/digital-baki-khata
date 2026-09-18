@@ -3,8 +3,23 @@ import path from 'path';
 import { Contact, Transaction, ShopSettings, DashboardStats } from '../src/types';
 import { sendWhatsAppNotification, WhatsAppSendResult } from './whatsapp';
 
+<<<<<<< HEAD
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DATA_FILE = path.join(DATA_DIR, 'khata.json');
+=======
+// On Vercel, everything under process.cwd() is deployed as read-only
+// source — only /tmp is writable, and it does not persist across cold
+// starts or get shared between concurrent function instances. This keeps
+// the app deployable without crashing, but it means data entered in
+// production can be reset at any time. Swap in a real database (Postgres,
+// Vercel KV, etc.) before relying on this for real bookkeeping.
+const IS_VERCEL = !!process.env.VERCEL;
+const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'data') : path.join(process.cwd(), 'data');
+const DATA_FILE = path.join(DATA_DIR, 'khata.json');
+// The read-only copy committed to the repo, used only to seed /tmp on a
+// Vercel cold start so any customized seed data still takes effect once.
+const BUNDLED_SEED_FILE = path.join(process.cwd(), 'data', 'khata.json');
+>>>>>>> master
 
 interface KhataData {
   contacts: Contact[];
@@ -145,13 +160,36 @@ const SEED_TRANSACTIONS: Transaction[] = [
   }
 ];
 
+<<<<<<< HEAD
+=======
+// Reads the repo's committed seed file (if present) to bootstrap /tmp on a
+// Vercel cold start, so customized seed data is honored on first use.
+function loadBundledSeed(): KhataData | null {
+  try {
+    if (!fs.existsSync(BUNDLED_SEED_FILE)) return null;
+    const parsed = JSON.parse(fs.readFileSync(BUNDLED_SEED_FILE, 'utf-8'));
+    return {
+      contacts: parsed.contacts || SEED_CONTACTS,
+      transactions: parsed.transactions || SEED_TRANSACTIONS,
+      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+    };
+  } catch {
+    return null;
+  }
+}
+
+>>>>>>> master
 function ensureDataFile(): KhataData {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     if (!fs.existsSync(DATA_FILE)) {
+<<<<<<< HEAD
       const initial: KhataData = {
+=======
+      const initial: KhataData = (IS_VERCEL && loadBundledSeed()) || {
+>>>>>>> master
         contacts: SEED_CONTACTS,
         transactions: SEED_TRANSACTIONS,
         settings: DEFAULT_SETTINGS,

@@ -1,49 +1,194 @@
 {
   "contacts": [
     {
+<<<<<<< HEAD
+=======
+      "_id": "c_1789699915430_u76e",
+      "id": "c_1789699915430_u76e",
+      "name": "Asad suzan",
+      "phone": "01909043552",
+      "address": "roa7 ,house 47,setor 1,uttara,dhaka",
+      "note": "",
+      "currentBalance": -500,
+      "createdAt": "2026-09-18T02:51:55.430Z",
+      "updatedAt": "2026-09-18T02:52:47.772Z"
+    },
+    {
+>>>>>>> master
       "_id": "c_1",
       "id": "c_1",
       "name": "মোঃ রফিকুল ইসলাম",
       "phone": "01711223344",
+<<<<<<< HEAD
       "currentBalance": -2950,
       "address": "বাড়ি নং ১২, রোড ৩, মিরপুর",
       "note": "মাসিক বাকি খদ্দের",
       "createdAt": "2026-09-07T23:38:03.680Z",
       "updatedAt": "2026-09-17T23:38:12.506Z"
+=======
+      "currentBalance": 50,
+      "address": "বাড়ি নং ১২, রোড ৩, মিরপুর",
+      "note": "মাসিক বাকি খদ্দের",
+      "createdAt": "2026-09-07T23:38:03.680Z",
+      "updatedAt": "2026-09-18T02:42:07.431Z"
+>>>>>>> master
     },
     {
       "_id": "c_2",
       "id": "c_2",
       "name": "আব্দুর রহমান",
       "phone": "01822334455",
+<<<<<<< HEAD
       "currentBalance": -850,
       "address": "দোকানের পাশের গলি",
       "note": "মুদি মালামাল নেয়",
       "createdAt": "2026-09-10T23:38:03.680Z"
+=======
+      "currentBalance": 0,
+      "address": "দোকানের পাশের গলি",
+      "note": "মুদি মালামাল নেয়",
+      "createdAt": "2026-09-10T23:38:03.680Z",
+      "updatedAt": "2026-09-18T02:42:34.756Z"
+>>>>>>> master
     },
     {
       "_id": "c_3",
       "id": "c_3",
       "name": "ফাতেমা বেগম",
       "phone": "01933445566",
+<<<<<<< HEAD
       "currentBalance": 0,
       "address": "পশ্চিম পাড়া",
       "note": "নিয়মিত নগদ ও বাকি পরিশোধ করে",
       "createdAt": "2026-09-12T23:38:03.681Z"
+=======
+      "currentBalance": -2000,
+      "address": "পশ্চিম পাড়া",
+      "note": "নিয়মিত নগদ ও বাকি পরিশোধ করে",
+      "createdAt": "2026-09-12T23:38:03.681Z",
+      "updatedAt": "2026-09-18T02:53:00.664Z"
+>>>>>>> master
     },
     {
       "_id": "c_4",
       "id": "c_4",
       "name": "মোঃ সুমন মিয়া",
       "phone": "01644556677",
+<<<<<<< HEAD
       "currentBalance": -1200,
       "address": "বাজার রোড",
       "note": "চা-নাস্তার বাকি",
       "createdAt": "2026-09-14T23:38:03.681Z"
+=======
+      "currentBalance": 0,
+      "address": "বাজার রোড",
+      "note": "চা-নাস্তার বাকি",
+      "createdAt": "2026-09-14T23:38:03.681Z",
+      "updatedAt": "2026-09-18T02:42:51.475Z"
+>>>>>>> master
     }
   ],
   "transactions": [
     {
+<<<<<<< HEAD
+=======
+      "_id": "t_1789699980664_k0sx",
+      "id": "t_1789699980664_k0sx",
+      "contactId": "c_3",
+      "contactName": "ফাতেমা বেগম",
+      "contactPhone": "01933445566",
+      "type": "credit",
+      "flow": "out",
+      "amount": 2000,
+      "description": "",
+      "imageUrl": "",
+      "date": "2026-09-18T00:00:00.000Z",
+      "createdAt": "2026-09-18T02:53:00.664Z",
+      "whatsAppStatus": "simulated",
+      "whatsAppMessage": "প্রিয় ফাতেমা বেগম,\nআপনার খাতায় ৳2000 টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।\nআপনার বর্তমান মোট বাকি হিসাব: ৳2000 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_1789699967772_7g4x",
+      "id": "t_1789699967772_7g4x",
+      "contactId": "c_1789699915430_u76e",
+      "contactName": "Asad suzan",
+      "contactPhone": "01909043552",
+      "type": "credit",
+      "flow": "out",
+      "amount": 500,
+      "description": "chal",
+      "imageUrl": "",
+      "date": "2026-09-18T00:00:00.000Z",
+      "createdAt": "2026-09-18T02:52:47.772Z",
+      "whatsAppStatus": "simulated",
+      "whatsAppMessage": "প্রিয় Asad suzan,\nআপনার খাতায় ৳500 টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।\nআপনার বর্তমান মোট বাকি হিসাব: ৳500 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_1789699371475_lc37",
+      "id": "t_1789699371475_lc37",
+      "contactId": "c_4",
+      "contactName": "মোঃ সুমন মিয়া",
+      "contactPhone": "01644556677",
+      "type": "credit",
+      "flow": "in",
+      "amount": 1200,
+      "description": "",
+      "imageUrl": "",
+      "date": "2026-09-18T00:00:00.000Z",
+      "createdAt": "2026-09-18T02:42:51.475Z",
+      "whatsAppStatus": "simulated",
+      "whatsAppMessage": "প্রিয় মোঃ সুমন মিয়া,\nআপনার বাকি হিসাব থেকে ৳1200 টাকা পরিশোধ করা হয়েছে।\nআপনার বর্তমান মোট সমান হিসাব: ৳0 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_1789699354756_xw81",
+      "id": "t_1789699354756_xw81",
+      "contactId": "c_2",
+      "contactName": "আব্দুর রহমান",
+      "contactPhone": "01822334455",
+      "type": "credit",
+      "flow": "in",
+      "amount": 850,
+      "description": "",
+      "imageUrl": "",
+      "date": "2026-09-18T00:00:00.000Z",
+      "createdAt": "2026-09-18T02:42:34.756Z",
+      "whatsAppStatus": "simulated",
+      "whatsAppMessage": "প্রিয় আব্দুর রহমান,\nআপনার বাকি হিসাব থেকে ৳850 টাকা পরিশোধ করা হয়েছে।\nআপনার বর্তমান মোট সমান হিসাব: ৳0 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_1789699327431_im63",
+      "id": "t_1789699327431_im63",
+      "contactId": "c_1",
+      "contactName": "মোঃ রফিকুল ইসলাম",
+      "contactPhone": "01711223344",
+      "type": "credit",
+      "flow": "in",
+      "amount": 2500,
+      "description": "",
+      "imageUrl": "",
+      "date": "2026-09-18T00:00:00.000Z",
+      "createdAt": "2026-09-18T02:42:07.431Z",
+      "whatsAppStatus": "simulated",
+      "whatsAppMessage": "প্রিয় মোঃ রফিকুল ইসলাম,\nআপনার বাকি হিসাব থেকে ৳2500 টাকা পরিশোধ করা হয়েছে।\nআপনার বর্তমান মোট জমা হিসাব: ৳50 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_1789699272086_csaj",
+      "id": "t_1789699272086_csaj",
+      "contactId": "c_1",
+      "contactName": "মোঃ রফিকুল ইসলাম",
+      "contactPhone": "01711223344",
+      "type": "credit",
+      "flow": "in",
+      "amount": 500,
+      "description": "",
+      "imageUrl": "",
+      "date": "2026-09-18T00:00:00.000Z",
+      "createdAt": "2026-09-18T02:41:12.086Z",
+      "whatsAppStatus": "simulated",
+      "whatsAppMessage": "প্রিয় মোঃ রফিকুল ইসলাম,\nআপনার বাকি হিসাব থেকে ৳500 টাকা পরিশোধ করা হয়েছে।\nআপনার বর্তমান মোট বাকি হিসাব: ৳2450 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+>>>>>>> master
       "_id": "t_1789688292506_6za0",
       "id": "t_1789688292506_6za0",
       "contactId": "c_1",
