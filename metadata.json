@@ -1,0 +1,6 @@
+{
+  "name": "Digital Baki Khata",
+  "description": "ডিজিটাল বাকি ও ক্যাশ খাতা - কাস্টমার হিসাব, বাকি ট্র্যাকিং এবং হোয়াটসঅ্যাপ নোটিফিকেশন সিস্টেম।",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

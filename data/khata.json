@@ -1,0 +1,149 @@
+{
+  "contacts": [
+    {
+      "_id": "c_1",
+      "id": "c_1",
+      "name": "মোঃ রফিকুল ইসলাম",
+      "phone": "01711223344",
+      "currentBalance": -2950,
+      "address": "বাড়ি নং ১২, রোড ৩, মিরপুর",
+      "note": "মাসিক বাকি খদ্দের",
+      "createdAt": "2026-09-07T23:38:03.680Z",
+      "updatedAt": "2026-09-17T23:38:12.506Z"
+    },
+    {
+      "_id": "c_2",
+      "id": "c_2",
+      "name": "আব্দুর রহমান",
+      "phone": "01822334455",
+      "currentBalance": -850,
+      "address": "দোকানের পাশের গলি",
+      "note": "মুদি মালামাল নেয়",
+      "createdAt": "2026-09-10T23:38:03.680Z"
+    },
+    {
+      "_id": "c_3",
+      "id": "c_3",
+      "name": "ফাতেমা বেগম",
+      "phone": "01933445566",
+      "currentBalance": 0,
+      "address": "পশ্চিম পাড়া",
+      "note": "নিয়মিত নগদ ও বাকি পরিশোধ করে",
+      "createdAt": "2026-09-12T23:38:03.681Z"
+    },
+    {
+      "_id": "c_4",
+      "id": "c_4",
+      "name": "মোঃ সুমন মিয়া",
+      "phone": "01644556677",
+      "currentBalance": -1200,
+      "address": "বাজার রোড",
+      "note": "চা-নাস্তার বাকি",
+      "createdAt": "2026-09-14T23:38:03.681Z"
+    }
+  ],
+  "transactions": [
+    {
+      "_id": "t_1789688292506_6za0",
+      "id": "t_1789688292506_6za0",
+      "contactId": "c_1",
+      "contactName": "মোঃ রফিকুল ইসলাম",
+      "contactPhone": "01711223344",
+      "type": "credit",
+      "flow": "out",
+      "amount": 500,
+      "description": "তেল ও চিনি",
+      "imageUrl": "",
+      "date": "2026-09-17T23:38:12.506Z",
+      "createdAt": "2026-09-17T23:38:12.506Z",
+      "whatsAppStatus": "simulated",
+      "whatsAppMessage": "প্রিয় মোঃ রফিকুল ইসলাম,\nআপনার খাতায় ৳500 টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।\nআপনার বর্তমান মোট বাকি হিসাব: ৳2950 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_1",
+      "id": "t_1",
+      "contactId": "c_1",
+      "contactName": "মোঃ রফিকুল ইসলাম",
+      "contactPhone": "01711223344",
+      "type": "credit",
+      "flow": "out",
+      "amount": 1500,
+      "description": "মিনিকেট চাল ২৫ কেজি, সোয়াবিন তেল ৫ লিটার",
+      "imageUrl": "",
+      "date": "2026-09-15T23:38:03.681Z",
+      "createdAt": "2026-09-15T23:38:03.681Z",
+      "whatsAppStatus": "sent",
+      "whatsAppMessage": "প্রিয় মোঃ রফিকুল ইসলাম,\nআপনার খাতায় ৳1500 টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।\nআপনার বর্তমান মোট বাকি/জমা হিসাব: ৳1500 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_2",
+      "id": "t_2",
+      "contactId": "c_1",
+      "contactName": "মোঃ রফিকুল ইসলাম",
+      "contactPhone": "01711223344",
+      "type": "credit",
+      "flow": "out",
+      "amount": 950,
+      "description": "ডাল, মসুর ও মশলা সামগ্রী",
+      "imageUrl": "",
+      "date": "2026-09-16T23:38:03.681Z",
+      "createdAt": "2026-09-16T23:38:03.681Z",
+      "whatsAppStatus": "sent",
+      "whatsAppMessage": "প্রিয় মোঃ রফিকুল ইসলাম,\nআপনার খাতায় ৳950 টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।\nআপনার বর্তমান মোট বাকি/জমা হিসাব: ৳2450 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_3",
+      "id": "t_3",
+      "contactId": "c_2",
+      "contactName": "আব্দুর রহমান",
+      "contactPhone": "01822334455",
+      "type": "credit",
+      "flow": "out",
+      "amount": 1850,
+      "description": "চিনি, আটা ও গুঁড়া দুধ",
+      "imageUrl": "",
+      "date": "2026-09-16T11:38:03.681Z",
+      "createdAt": "2026-09-16T11:38:03.681Z",
+      "whatsAppStatus": "sent"
+    },
+    {
+      "_id": "t_4",
+      "id": "t_4",
+      "contactId": "c_2",
+      "contactName": "আব্দুর রহমান",
+      "contactPhone": "01822334455",
+      "type": "credit",
+      "flow": "in",
+      "amount": 1000,
+      "description": "বাকি থেকে আংশিক নগদ পরিশোধ",
+      "imageUrl": "",
+      "date": "2026-09-17T11:38:03.681Z",
+      "createdAt": "2026-09-17T11:38:03.681Z",
+      "whatsAppStatus": "sent",
+      "whatsAppMessage": "প্রিয় আব্দুর রহমান,\nআপনার বাকি হিসাব থেকে ৳1000 টাকা পরিশোধ করা হয়েছে।\nআপনার বর্তমান মোট বাকি/জমা হিসাব: ৳850 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।"
+    },
+    {
+      "_id": "t_5",
+      "id": "t_5",
+      "contactId": "c_3",
+      "contactName": "ফাতেমা বেগম",
+      "contactPhone": "01933445566",
+      "type": "cash",
+      "flow": "in",
+      "amount": 620,
+      "description": "নগদে ডিম, পেঁয়াজ ও আলু ক্রয়",
+      "imageUrl": "",
+      "date": "2026-09-17T23:38:03.681Z",
+      "createdAt": "2026-09-17T23:38:03.681Z",
+      "whatsAppStatus": "simulated"
+    }
+  ],
+  "settings": {
+    "shopName": "মেসার্স সুজন স্টোর",
+    "ownerName": "মোঃ সুজন মিয়া",
+    "phone": "01712345678",
+    "address": "নতুন বাজার, ঢাকা",
+    "twilioConfigured": false,
+    "twilioWhatsAppNumber": "whatsapp:+14155238886"
+  }
+}
