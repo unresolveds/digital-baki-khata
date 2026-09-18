@@ -1,295 +1,159 @@
-import fs from 'fs';
-import path from 'path';
 import { Contact, Transaction, ShopSettings, DashboardStats } from '../src/types';
 import { sendWhatsAppNotification, WhatsAppSendResult } from './whatsapp';
+import { query, withTransaction, ensureReady } from './pg';
+import { NotFoundError } from './errors';
 
-// On Vercel, everything under process.cwd() is deployed as read-only
-// source — only /tmp is writable, and it does not persist across cold
-// starts or get shared between concurrent function instances. This keeps
-// the app deployable without crashing, but it means data entered in
-// production can be reset at any time. Swap in a real database (Postgres,
-// Vercel KV, etc.) before relying on this for real bookkeeping.
-const IS_VERCEL = !!process.env.VERCEL;
-const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'data') : path.join(process.cwd(), 'data');
-const DATA_FILE = path.join(DATA_DIR, 'khata.json');
-// The read-only copy committed to the repo, used only to seed /tmp on a
-// Vercel cold start so any customized seed data still takes effect once.
-const BUNDLED_SEED_FILE = path.join(process.cwd(), 'data', 'khata.json');
-
-interface KhataData {
-  contacts: Contact[];
-  transactions: Transaction[];
-  settings: ShopSettings;
+function toIso(value: string | Date): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-const DEFAULT_SETTINGS: ShopSettings = {
-  shopName: process.env.SHOP_NAME || 'মেসার্স সুজন স্টোর',
-  ownerName: 'মোঃ সুজন মিয়া',
-  phone: '01712345678',
-  address: 'নতুন বাজার, ঢাকা',
-  twilioConfigured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
-  twilioWhatsAppNumber: process.env.TWILIO_WHATSAPP_NUMBER || 'whatsapp:+14155238886',
-};
-
-const SEED_CONTACTS: Contact[] = [
-  {
-    _id: 'c_1',
-    id: 'c_1',
-    name: 'মোঃ রফিকুল ইসলাম',
-    phone: '01711223344',
-    currentBalance: -2450, // owes 2450 BDT
-    address: 'বাড়ি নং ১২, রোড ৩, মিরপুর',
-    note: 'মাসিক বাকি খদ্দের',
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 10).toISOString(),
-  },
-  {
-    _id: 'c_2',
-    id: 'c_2',
-    name: 'আব্দুর রহমান',
-    phone: '01822334455',
-    currentBalance: -850, // owes 850 BDT
-    address: 'দোকানের পাশের গলি',
-    note: 'মুদি মালামাল নেয়',
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
-  },
-  {
-    _id: 'c_3',
-    id: 'c_3',
-    name: 'ফাতেমা বেগম',
-    phone: '01933445566',
-    currentBalance: 0, // settled
-    address: 'পশ্চিম পাড়া',
-    note: 'নিয়মিত নগদ ও বাকি পরিশোধ করে',
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString(),
-  },
-  {
-    _id: 'c_4',
-    id: 'c_4',
-    name: 'মোঃ সুমন মিয়া',
-    phone: '01644556677',
-    currentBalance: -1200, // owes 1200 BDT
-    address: 'বাজার রোড',
-    note: 'চা-নাস্তার বাকি',
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString(),
-  },
-];
-
-const SEED_TRANSACTIONS: Transaction[] = [
-  {
-    _id: 't_1',
-    id: 't_1',
-    contactId: 'c_1',
-    contactName: 'মোঃ রফিকুল ইসলাম',
-    contactPhone: '01711223344',
-    type: 'credit',
-    flow: 'out',
-    amount: 1500,
-    description: 'মিনিকেট চাল ২৫ কেজি, সোয়াবিন তেল ৫ লিটার',
-    imageUrl: '',
-    date: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-    whatsAppStatus: 'sent',
-    whatsAppMessage: 'প্রিয় মোঃ রফিকুল ইসলাম,\nআপনার খাতায় ৳1500 টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।\nআপনার বর্তমান মোট বাকি/জমা হিসাব: ৳1500 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।'
-  },
-  {
-    _id: 't_2',
-    id: 't_2',
-    contactId: 'c_1',
-    contactName: 'মোঃ রফিকুল ইসলাম',
-    contactPhone: '01711223344',
-    type: 'credit',
-    flow: 'out',
-    amount: 950,
-    description: 'ডাল, মসুর ও মশলা সামগ্রী',
-    imageUrl: '',
-    date: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString(),
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString(),
-    whatsAppStatus: 'sent',
-    whatsAppMessage: 'প্রিয় মোঃ রফিকুল ইসলাম,\nআপনার খাতায় ৳950 টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।\nআপনার বর্তমান মোট বাকি/জমা হিসাব: ৳2450 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।'
-  },
-  {
-    _id: 't_3',
-    id: 't_3',
-    contactId: 'c_2',
-    contactName: 'আব্দুর রহমান',
-    contactPhone: '01822334455',
-    type: 'credit',
-    flow: 'out',
-    amount: 1850,
-    description: 'চিনি, আটা ও গুঁড়া দুধ',
-    imageUrl: '',
-    date: new Date(Date.now() - 1000 * 60 * 60 * 36).toISOString(),
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 36).toISOString(),
-    whatsAppStatus: 'sent',
-  },
-  {
-    _id: 't_4',
-    id: 't_4',
-    contactId: 'c_2',
-    contactName: 'আব্দুর রহমান',
-    contactPhone: '01822334455',
-    type: 'credit',
-    flow: 'in',
-    amount: 1000,
-    description: 'বাকি থেকে আংশিক নগদ পরিশোধ',
-    imageUrl: '',
-    date: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString(),
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString(),
-    whatsAppStatus: 'sent',
-    whatsAppMessage: 'প্রিয় আব্দুর রহমান,\nআপনার বাকি হিসাব থেকে ৳1000 টাকা পরিশোধ করা হয়েছে।\nআপনার বর্তমান মোট বাকি/জমা হিসাব: ৳850 টাকা।\n- ধন্যবাদ, মেসার্স সুজন স্টোর।'
-  },
-  {
-    _id: 't_5',
-    id: 't_5',
-    contactId: 'c_3',
-    contactName: 'ফাতেমা বেগম',
-    contactPhone: '01933445566',
-    type: 'cash',
-    flow: 'in',
-    amount: 620,
-    description: 'নগদে ডিম, পেঁয়াজ ও আলু ক্রয়',
-    imageUrl: '',
-    date: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
-    whatsAppStatus: 'simulated'
-  }
-];
-
-// Reads the repo's committed seed file (if present) to bootstrap /tmp on a
-// Vercel cold start, so customized seed data is honored on first use.
-function loadBundledSeed(): KhataData | null {
-  try {
-    if (!fs.existsSync(BUNDLED_SEED_FILE)) return null;
-    const parsed = JSON.parse(fs.readFileSync(BUNDLED_SEED_FILE, 'utf-8'));
-    return {
-      contacts: parsed.contacts || SEED_CONTACTS,
-      transactions: parsed.transactions || SEED_TRANSACTIONS,
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
-    };
-  } catch {
-    return null;
-  }
+function mapContact(row: any): Contact {
+  return {
+    _id: row.id,
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    address: row.address || '',
+    note: row.note || '',
+    currentBalance: Number(row.current_balance) || 0,
+    createdAt: toIso(row.created_at),
+    updatedAt: row.updated_at ? toIso(row.updated_at) : undefined,
+  };
 }
 
-function ensureDataFile(): KhataData {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    if (!fs.existsSync(DATA_FILE)) {
-      const initial: KhataData = (IS_VERCEL && loadBundledSeed()) || {
-        contacts: SEED_CONTACTS,
-        transactions: SEED_TRANSACTIONS,
-        settings: DEFAULT_SETTINGS,
-      };
-      fs.writeFileSync(DATA_FILE, JSON.stringify(initial, null, 2), 'utf-8');
-      return initial;
-    }
-    const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-    const parsed = JSON.parse(raw);
-    return {
-      contacts: parsed.contacts || SEED_CONTACTS,
-      transactions: parsed.transactions || SEED_TRANSACTIONS,
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
-    };
-  } catch (err) {
-    console.error('Error loading khata data:', err);
-    return {
-      contacts: SEED_CONTACTS,
-      transactions: SEED_TRANSACTIONS,
-      settings: DEFAULT_SETTINGS,
-    };
-  }
+function mapTransaction(row: any): Transaction {
+  return {
+    _id: row.id,
+    id: row.id,
+    contactId: row.contact_id,
+    contactName: row.contact_name || '',
+    contactPhone: row.contact_phone || '',
+    type: row.type,
+    flow: row.flow,
+    amount: Number(row.amount) || 0,
+    description: row.description || '',
+    imageUrl: row.image_url || '',
+    date: toIso(row.date),
+    createdAt: toIso(row.created_at),
+    whatsAppStatus: row.whatsapp_status || undefined,
+    whatsAppMessage: row.whatsapp_message || undefined,
+  };
 }
 
-function saveDataFile(data: KhataData): void {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error saving khata data:', err);
-  }
+function mapSettings(row: any): ShopSettings {
+  return {
+    shopName: row.shop_name,
+    ownerName: row.owner_name,
+    phone: row.phone,
+    address: row.address,
+    twilioConfigured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
+    twilioWhatsAppNumber: row.twilio_whatsapp_number,
+  };
+}
+
+function newId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
 }
 
 export const db = {
-  getContacts(): Contact[] {
-    const data = ensureDataFile();
-    return data.contacts;
+  async getContacts(): Promise<Contact[]> {
+    await ensureReady();
+    const rows = await query('SELECT * FROM contacts ORDER BY created_at DESC');
+    return rows.map(mapContact);
   },
 
-  getContactById(id: string): Contact | undefined {
-    const data = ensureDataFile();
-    return data.contacts.find(c => c._id === id || c.id === id);
+  async getContactById(id: string): Promise<Contact | undefined> {
+    await ensureReady();
+    const rows = await query('SELECT * FROM contacts WHERE id = $1', [id]);
+    return rows[0] ? mapContact(rows[0]) : undefined;
   },
 
-  createContact(input: { name: string; phone: string; address?: string; note?: string; initialBalance?: number }): Contact {
-    const data = ensureDataFile();
-    const id = 'c_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
-    const newContact: Contact = {
-      _id: id,
-      id,
-      name: input.name.trim(),
-      phone: input.phone.trim(),
-      address: input.address?.trim() || '',
-      note: input.note?.trim() || '',
-      currentBalance: Number(input.initialBalance) || 0,
-      createdAt: new Date().toISOString(),
+  async createContact(input: { name: string; phone: string; address?: string; note?: string; initialBalance?: number }): Promise<Contact> {
+    await ensureReady();
+    const id = newId('c');
+    const rows = await query(
+      `INSERT INTO contacts (id, name, phone, address, note, current_balance, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, now())
+       RETURNING *`,
+      [id, input.name.trim(), input.phone.trim(), input.address?.trim() || '', input.note?.trim() || '', Number(input.initialBalance) || 0]
+    );
+    return mapContact(rows[0]);
+  },
+
+  async updateContact(id: string, updates: Partial<Contact>): Promise<Contact | undefined> {
+    await ensureReady();
+
+    // Build the SET clause from only the fields that were actually passed,
+    // so a partial update doesn't clobber unrelated columns with undefined.
+    // currentBalance is deliberately NOT settable here: createTransaction
+    // and deleteTransaction are the only places that may change it, always
+    // as an atomic delta paired with the transaction row that justifies it.
+    // Allowing a direct overwrite here would let the balance silently
+    // desync from the actual transaction history with no audit trail.
+    const columns: Record<string, string> = {
+      name: 'name',
+      phone: 'phone',
+      address: 'address',
+      note: 'note',
     };
-    data.contacts.unshift(newContact);
-    saveDataFile(data);
-    return newContact;
+    const sets: string[] = [];
+    const values: any[] = [];
+    for (const [key, column] of Object.entries(columns)) {
+      if (key in updates) {
+        values.push((updates as any)[key]);
+        sets.push(`${column} = $${values.length}`);
+      }
+    }
+    sets.push('updated_at = now()');
+
+    values.push(id);
+    const rows = await query(
+      `UPDATE contacts SET ${sets.join(', ')} WHERE id = $${values.length} RETURNING *`,
+      values
+    );
+    return rows[0] ? mapContact(rows[0]) : undefined;
   },
 
-  updateContact(id: string, updates: Partial<Contact>): Contact | undefined {
-    const data = ensureDataFile();
-    const idx = data.contacts.findIndex(c => c._id === id || c.id === id);
-    if (idx === -1) return undefined;
-
-    data.contacts[idx] = {
-      ...data.contacts[idx],
-      ...updates,
-      updatedAt: new Date().toISOString(),
-    };
-    saveDataFile(data);
-    return data.contacts[idx];
+  async deleteContact(id: string): Promise<boolean> {
+    await ensureReady();
+    // ON DELETE CASCADE on transactions.contact_id removes that
+    // customer's ledger history in the same statement.
+    const rows = await query('DELETE FROM contacts WHERE id = $1 RETURNING id', [id]);
+    return rows.length > 0;
   },
 
-  deleteContact(id: string): boolean {
-    const data = ensureDataFile();
-    const prevLen = data.contacts.length;
-    data.contacts = data.contacts.filter(c => c._id !== id && c.id !== id);
-    data.transactions = data.transactions.filter(t => t.contactId !== id);
-    saveDataFile(data);
-    return data.contacts.length < prevLen;
-  },
+  async getTransactions(filter?: { contactId?: string; type?: string; flow?: string; search?: string }): Promise<Transaction[]> {
+    await ensureReady();
 
-  getTransactions(filter?: { contactId?: string; type?: string; flow?: string; search?: string }): Transaction[] {
-    const data = ensureDataFile();
-    let list = [...data.transactions];
+    const conditions: string[] = [];
+    const values: any[] = [];
 
     if (filter?.contactId) {
-      list = list.filter(t => t.contactId === filter.contactId);
+      values.push(filter.contactId);
+      conditions.push(`contact_id = $${values.length}`);
     }
     if (filter?.type && filter.type !== 'all') {
-      list = list.filter(t => t.type === filter.type);
+      values.push(filter.type);
+      conditions.push(`type = $${values.length}`);
     }
     if (filter?.flow && filter.flow !== 'all') {
-      list = list.filter(t => t.flow === filter.flow);
+      values.push(filter.flow);
+      conditions.push(`flow = $${values.length}`);
     }
     if (filter?.search) {
-      const s = filter.search.toLowerCase();
-      list = list.filter(t =>
-        t.description?.toLowerCase().includes(s) ||
-        t.contactName?.toLowerCase().includes(s) ||
-        t.contactPhone?.includes(s)
-      );
+      // Escape ILIKE's own wildcard characters so a literal '%' or '_' in
+      // the search text (e.g. a discount like "৫০% ছাড়") matches only that
+      // literal substring, same as the old JS .includes()-based search did,
+      // instead of being interpreted as a wildcard and over-matching.
+      const escaped = filter.search.replace(/[\\%_]/g, '\\$&');
+      values.push(`%${escaped}%`);
+      const p = `$${values.length}`;
+      conditions.push(`(description ILIKE ${p} OR contact_name ILIKE ${p} OR contact_phone ILIKE ${p})`);
     }
 
-    // Sort latest first
-    list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    return list;
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const rows = await query(`SELECT * FROM transactions ${where} ORDER BY date DESC`, values);
+    return rows.map(mapTransaction);
   },
 
   /**
@@ -298,6 +162,12 @@ export const db = {
    * 2. Dynamically calculate & update contact balance:
    *    If flow is 'in' (Paici), balance increases. If 'out' (Dici), balance decreases.
    * 3. Trigger asynchronous WhatsApp Notification if it's a Credit (Baki) transaction.
+   *
+   * The balance update and transaction insert run inside one SQL
+   * transaction, and the balance is adjusted as `current_balance =
+   * current_balance + $delta` at the database rather than read-modify-write
+   * in JS — this keeps concurrent entries for the same customer from
+   * racing and losing an update.
    */
   async createTransaction(formData: {
     contactId: string;
@@ -313,162 +183,204 @@ export const db = {
     updatedContact?: Contact;
     whatsAppResult?: WhatsAppSendResult;
   }> {
-    const data = ensureDataFile();
+    await ensureReady();
     const { contactId, type, flow, amount, description = '', imageUrl = '', date } = formData;
     const numAmount = Number(amount) || 0;
-
-    const contactIdx = data.contacts.findIndex(c => c._id === contactId || c.id === contactId);
-    const existingContact = contactIdx !== -1 ? data.contacts[contactIdx] : undefined;
-
-    const txId = 't_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+    const balanceModifier = flow === 'in' ? numAmount : -numAmount;
+    const txId = newId('t');
     const transactionDate = date ? new Date(date).toISOString() : new Date().toISOString();
 
-    const transaction: Transaction = {
-      _id: txId,
-      id: txId,
-      contactId,
-      contactName: existingContact ? existingContact.name : 'অজানা খদ্দের',
-      contactPhone: existingContact ? existingContact.phone : '',
-      type,
-      flow,
-      amount: numAmount,
-      description: description.trim(),
-      imageUrl: imageUrl.trim(),
-      date: transactionDate,
-      createdAt: new Date().toISOString(),
-      whatsAppStatus: 'pending'
-    };
+    const { transactionRow, contactRow } = await withTransaction(async (client) => {
+      const contactRes = await client.query(
+        `UPDATE contacts SET current_balance = current_balance + $1, updated_at = now()
+         WHERE id = $2
+         RETURNING *`,
+        [balanceModifier, contactId]
+      );
+      const contactRow = contactRes.rows[0];
+      if (!contactRow) {
+        // A distinguishable error type so the route handler can respond
+        // 404 for this entirely foreseeable case (stale id, typo, contact
+        // deleted by another session) instead of falling through to a
+        // generic 500 — and this also avoids the INSERT below failing on
+        // the transactions.contact_id foreign key with a raw constraint error.
+        throw new NotFoundError(`Contact not found: ${contactId}`);
+      }
 
-    // 2. Dynamically Calculate & Update Contact Balance
-    // If flow is 'in' (Paici), balance increases. If 'out' (Dici), balance decreases.
-    let updatedContact: Contact | undefined = undefined;
-    if (existingContact) {
-      const balanceModifier = flow === 'in' ? numAmount : -numAmount;
-      existingContact.currentBalance = (existingContact.currentBalance || 0) + balanceModifier;
-      existingContact.updatedAt = new Date().toISOString();
-      data.contacts[contactIdx] = existingContact;
-      updatedContact = existingContact;
-    }
+      const txRes = await client.query(
+        `INSERT INTO transactions
+           (id, contact_id, contact_name, contact_phone, type, flow, amount, description, image_url, date, created_at, whatsapp_status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), 'pending')
+         RETURNING *`,
+        [txId, contactId, contactRow.name, contactRow.phone, type, flow, numAmount, description.trim(), imageUrl.trim(), transactionDate]
+      );
+      return { transactionRow: txRes.rows[0], contactRow };
+    });
+
+    const transaction = mapTransaction(transactionRow);
+    const updatedContact = mapContact(contactRow);
 
     // 3. Trigger Asynchronous WhatsApp Notification if it's a Credit (Baki) transaction
     let whatsAppResult: WhatsAppSendResult | undefined;
+    let whatsAppStatus: Transaction['whatsAppStatus'] = 'skipped';
+    let whatsAppMessage: string | undefined;
+
     if (type === 'credit' && updatedContact) {
       const msgStatus = flow === 'out'
-        ? `আপনার খাতায় ৳${numAmount} টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।`
-        : `আপনার বাকি হিসাব থেকে ৳${numAmount} টাকা পরিশোধ করা হয়েছে।`;
+        ? `আপনার খাতায় ৳${numAmount} টাকা বাকি (Baki) এন্ট্রি করা হয়েছে।`
+        : `আপনার বাকি হিসাব থেকে ৳${numAmount} টাকা পরিশোধ করা হয়েছে।`;
 
-      const shopName = data.settings.shopName || 'আপনার মুদি দোকান';
+      // Same reasoning as the trailing status-update below: the balance/
+      // transaction commit already succeeded, so a failure fetching the
+      // shop name for the notification text shouldn't fail the request —
+      // fall back to the generic name instead.
+      let shopName = 'আপনার মুদি দোকান';
+      try {
+        const settingsRows = await query<{ shop_name: string }>('SELECT shop_name FROM settings WHERE id = $1', ['default']);
+        shopName = settingsRows[0]?.shop_name || shopName;
+      } catch (err) {
+        console.error('Failed to fetch shop name for WhatsApp notification:', err);
+      }
       const formattedBalance = Math.abs(updatedContact.currentBalance);
       const balanceType = updatedContact.currentBalance < 0 ? 'বাকি' : (updatedContact.currentBalance > 0 ? 'জমা' : 'সমান');
 
-      const message = `প্রিয় ${updatedContact.name},\n${msgStatus}\nআপনার বর্তমান মোট ${balanceType} হিসাব: ৳${formattedBalance} টাকা।\n- ধন্যবাদ, ${shopName}।`;
-
-      transaction.whatsAppMessage = message;
+      whatsAppMessage = `প্রিয় ${updatedContact.name},\n${msgStatus}\nআপনার বর্তমান মোট ${balanceType} হিসাব: ৳${formattedBalance} টাকা।\n- ধন্যবাদ, ${shopName}।`;
 
       try {
-        whatsAppResult = await sendWhatsAppNotification(updatedContact.phone, message);
-        transaction.whatsAppStatus = whatsAppResult.success ? (whatsAppResult.simulated ? 'simulated' : 'sent') : 'failed';
+        whatsAppResult = await sendWhatsAppNotification(updatedContact.phone, whatsAppMessage);
+        whatsAppStatus = whatsAppResult.success ? (whatsAppResult.simulated ? 'simulated' : 'sent') : 'failed';
       } catch (err: any) {
         console.error('Error triggering WhatsApp notification:', err);
-        transaction.whatsAppStatus = 'failed';
+        whatsAppStatus = 'failed';
       }
-    } else {
-      transaction.whatsAppStatus = 'skipped';
     }
 
-    data.transactions.unshift(transaction);
-    saveDataFile(data);
+    // The balance update, transaction insert, and (for credit transactions)
+    // the actual WhatsApp send have already happened by this point — this
+    // is just persisting the final status string. If it fails (dropped
+    // connection, pool exhaustion), don't turn an already-committed,
+    // financially meaningful write into a 500: a client that retries a
+    // 500 "as if nothing happened" would create a second transaction and
+    // double-apply the balance delta. Log and continue instead.
+    try {
+      await query('UPDATE transactions SET whatsapp_status = $1, whatsapp_message = $2 WHERE id = $3', [
+        whatsAppStatus, whatsAppMessage || null, txId,
+      ]);
+    } catch (err) {
+      console.error(`Failed to persist final whatsapp_status for transaction ${txId}:`, err);
+    }
+    transaction.whatsAppStatus = whatsAppStatus;
+    transaction.whatsAppMessage = whatsAppMessage;
 
-    return {
-      success: true,
-      transaction,
-      updatedContact,
-      whatsAppResult,
-    };
+    return { success: true, transaction, updatedContact, whatsAppResult };
   },
 
-  deleteTransaction(id: string): boolean {
-    const data = ensureDataFile();
-    const tx = data.transactions.find(t => t._id === id || t.id === id);
-    if (!tx) return false;
+  async deleteTransaction(id: string): Promise<boolean> {
+    await ensureReady();
 
-    // Reverse balance effect if contact exists
-    const contactIdx = data.contacts.findIndex(c => c._id === tx.contactId || c.id === tx.contactId);
-    if (contactIdx !== -1) {
-      const reverseModifier = tx.flow === 'in' ? -tx.amount : tx.amount;
-      data.contacts[contactIdx].currentBalance = (data.contacts[contactIdx].currentBalance || 0) + reverseModifier;
+    return withTransaction(async (client) => {
+      const txRes = await client.query('SELECT * FROM transactions WHERE id = $1 FOR UPDATE', [id]);
+      const tx = txRes.rows[0];
+      if (!tx) return false;
+
+      // Reverse the balance effect atomically, same delta-at-the-database
+      // approach as createTransaction.
+      const reverseModifier = tx.flow === 'in' ? -Number(tx.amount) : Number(tx.amount);
+      await client.query(
+        'UPDATE contacts SET current_balance = current_balance + $1, updated_at = now() WHERE id = $2',
+        [reverseModifier, tx.contact_id]
+      );
+
+      await client.query('DELETE FROM transactions WHERE id = $1', [id]);
+      return true;
+    });
+  },
+
+  async getSettings(): Promise<ShopSettings> {
+    await ensureReady();
+    const rows = await query('SELECT * FROM settings WHERE id = $1', ['default']);
+    return mapSettings(rows[0]);
+  },
+
+  async updateSettings(newSettings: Partial<ShopSettings>): Promise<ShopSettings> {
+    await ensureReady();
+
+    const columns: Record<string, string> = {
+      shopName: 'shop_name',
+      ownerName: 'owner_name',
+      phone: 'phone',
+      address: 'address',
+      twilioWhatsAppNumber: 'twilio_whatsapp_number',
+    };
+    const sets: string[] = [];
+    const values: any[] = [];
+    for (const [key, column] of Object.entries(columns)) {
+      if (key in newSettings) {
+        values.push((newSettings as any)[key]);
+        sets.push(`${column} = $${values.length}`);
+      }
     }
 
-    data.transactions = data.transactions.filter(t => t._id !== id && t.id !== id);
-    saveDataFile(data);
-    return true;
+    const rows = sets.length
+      ? await query(`UPDATE settings SET ${sets.join(', ')} WHERE id = 'default' RETURNING *`, values)
+      : await query(`SELECT * FROM settings WHERE id = 'default'`);
+    return mapSettings(rows[0]);
   },
 
-  getSettings(): ShopSettings {
-    const data = ensureDataFile();
-    return {
-      ...data.settings,
-      twilioConfigured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
-    };
-  },
+  async getStats(): Promise<DashboardStats> {
+    await ensureReady();
 
-  updateSettings(newSettings: Partial<ShopSettings>): ShopSettings {
-    const data = ensureDataFile();
-    data.settings = {
-      ...data.settings,
-      ...newSettings,
-      twilioConfigured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
-    };
-    saveDataFile(data);
-    return data.settings;
-  },
+    // "Today" matches the original semantics exactly: midnight in the
+    // server process's local timezone, computed in JS and passed down as
+    // a parameter — not CURRENT_DATE, which would use the DB server's
+    // (possibly different) timezone.
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
 
-  getStats(): DashboardStats {
-    const data = ensureDataFile();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const [contactStats] = await query<{
+      total_baki_receivable: number;
+      total_advance_hold: number;
+      contacts_with_baki: string;
+      total_contacts: string;
+    }>(`
+      SELECT
+        COALESCE(SUM(CASE WHEN current_balance < 0 THEN -current_balance ELSE 0 END), 0) AS total_baki_receivable,
+        COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) AS total_advance_hold,
+        COUNT(*) FILTER (WHERE current_balance < 0) AS contacts_with_baki,
+        COUNT(*) AS total_contacts
+      FROM contacts
+    `);
 
-    let totalBakiReceivable = 0;
-    let totalAdvanceHold = 0;
-    let contactsWithBaki = 0;
-
-    data.contacts.forEach(c => {
-      if (c.currentBalance < 0) {
-        totalBakiReceivable += Math.abs(c.currentBalance);
-        contactsWithBaki++;
-      } else if (c.currentBalance > 0) {
-        totalAdvanceHold += c.currentBalance;
-      }
-    });
-
-    let todayInPaici = 0;
-    let todayOutDici = 0;
-    let todayCreditOut = 0;
-    let todayCashIn = 0;
-
-    data.transactions.forEach(t => {
-      const txDate = new Date(t.date);
-      if (txDate >= today) {
-        if (t.flow === 'in') {
-          todayInPaici += t.amount;
-          if (t.type === 'cash') todayCashIn += t.amount;
-        } else {
-          todayOutDici += t.amount;
-          if (t.type === 'credit') todayCreditOut += t.amount;
-        }
-      }
-    });
+    const [txStats] = await query<{
+      today_in_paici: number;
+      today_out_dici: number;
+      today_credit_out: number;
+      today_cash_in: number;
+      total_transactions_count: string;
+    }>(
+      `
+      SELECT
+        COALESCE(SUM(amount) FILTER (WHERE flow = 'in'), 0) AS today_in_paici,
+        COALESCE(SUM(amount) FILTER (WHERE flow = 'out'), 0) AS today_out_dici,
+        COALESCE(SUM(amount) FILTER (WHERE flow = 'out' AND type = 'credit'), 0) AS today_credit_out,
+        COALESCE(SUM(amount) FILTER (WHERE flow = 'in' AND type = 'cash'), 0) AS today_cash_in,
+        (SELECT COUNT(*) FROM transactions) AS total_transactions_count
+      FROM transactions
+      WHERE date >= $1
+      `,
+      [startOfToday.toISOString()]
+    );
 
     return {
-      totalBakiReceivable,
-      totalAdvanceHold,
-      todayInPaici,
-      todayOutDici,
-      todayCreditOut,
-      todayCashIn,
-      totalContacts: data.contacts.length,
-      contactsWithBaki,
-      totalTransactionsCount: data.transactions.length,
+      totalBakiReceivable: Number(contactStats.total_baki_receivable) || 0,
+      totalAdvanceHold: Number(contactStats.total_advance_hold) || 0,
+      todayInPaici: Number(txStats.today_in_paici) || 0,
+      todayOutDici: Number(txStats.today_out_dici) || 0,
+      todayCreditOut: Number(txStats.today_credit_out) || 0,
+      todayCashIn: Number(txStats.today_cash_in) || 0,
+      totalContacts: Number(contactStats.total_contacts) || 0,
+      contactsWithBaki: Number(contactStats.contacts_with_baki) || 0,
+      totalTransactionsCount: Number(txStats.total_transactions_count) || 0,
     };
-  }
+  },
 };

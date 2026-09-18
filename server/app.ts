@@ -1,6 +1,8 @@
 import express from 'express';
 import { db } from './db';
 import { sendWhatsAppNotification } from './whatsapp';
+import { query } from './pg';
+import { NotFoundError } from './errors';
 
 /**
  * Builds the API-only Express app (routes, JSON body parsing — no static
@@ -18,73 +20,96 @@ export function createApiApp() {
   app.use(express.json({ limit: '15mb' }));
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
-  // API Routes
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', time: new Date().toISOString() });
-  });
+  // Shared error responder: a NotFoundError (thrown by db.ts for an
+  // entirely foreseeable "no such record" case) becomes a clean 404;
+  // anything else is logged in full server-side and answered with a
+  // generic message — the datastore is Postgres now, so err.message can
+  // be a raw driver/constraint error otherwise (e.g. a duplicate-key or
+  // CHECK-constraint name), which shouldn't reach API consumers.
+  const sendError = (res: express.Response, err: any) => {
+    if (err instanceof NotFoundError) {
+      return res.status(404).json({ success: false, error: err.message });
+    }
+    console.error(err);
+    return res.status(500).json({ success: false, error: 'একটি সমস্যা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।' });
+  };
 
-  // Contacts
-  app.get('/api/contacts', (req, res) => {
+  // API Routes
+  app.get('/api/health', async (req, res) => {
+    // A cheap connectivity check — without this, /api/health can report
+    // "ok" while every real data endpoint is failing during a DB outage,
+    // masking the outage from uptime/monitoring checks that only hit here.
     try {
-      const contacts = db.getContacts();
-      res.json({ success: true, contacts });
+      await query('SELECT 1');
+      res.json({ status: 'ok', time: new Date().toISOString() });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      console.error('Health check DB ping failed:', err.message);
+      res.status(503).json({ status: 'degraded', time: new Date().toISOString(), error: 'database unreachable' });
     }
   });
 
-  app.post('/api/contacts', (req, res) => {
+  // Contacts
+  app.get('/api/contacts', async (req, res) => {
+    try {
+      const contacts = await db.getContacts();
+      res.json({ success: true, contacts });
+    } catch (err: any) {
+      sendError(res, err);
+    }
+  });
+
+  app.post('/api/contacts', async (req, res) => {
     try {
       const { name, phone, address, note, initialBalance } = req.body;
       if (!name || !phone) {
         return res.status(400).json({ success: false, error: 'Name and phone are required.' });
       }
-      const newContact = db.createContact({ name, phone, address, note, initialBalance });
+      const newContact = await db.createContact({ name, phone, address, note, initialBalance });
       res.json({ success: true, contact: newContact });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
-  app.get('/api/contacts/:id', (req, res) => {
+  app.get('/api/contacts/:id', async (req, res) => {
     try {
-      const contact = db.getContactById(req.params.id);
+      const contact = await db.getContactById(req.params.id);
       if (!contact) {
         return res.status(404).json({ success: false, error: 'Contact not found' });
       }
-      const transactions = db.getTransactions({ contactId: req.params.id });
+      const transactions = await db.getTransactions({ contactId: req.params.id });
       res.json({ success: true, contact, transactions });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
-  app.put('/api/contacts/:id', (req, res) => {
+  app.put('/api/contacts/:id', async (req, res) => {
     try {
-      const updated = db.updateContact(req.params.id, req.body);
+      const updated = await db.updateContact(req.params.id, req.body);
       if (!updated) {
         return res.status(404).json({ success: false, error: 'Contact not found' });
       }
       res.json({ success: true, contact: updated });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
-  app.delete('/api/contacts/:id', (req, res) => {
+  app.delete('/api/contacts/:id', async (req, res) => {
     try {
-      const ok = db.deleteContact(req.params.id);
+      const ok = await db.deleteContact(req.params.id);
       res.json({ success: ok });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
   // Transactions
-  app.get('/api/transactions', (req, res) => {
+  app.get('/api/transactions', async (req, res) => {
     try {
       const { contactId, type, flow, search } = req.query;
-      const transactions = db.getTransactions({
+      const transactions = await db.getTransactions({
         contactId: contactId as string,
         type: type as string,
         flow: flow as string,
@@ -92,7 +117,7 @@ export function createApiApp() {
       });
       res.json({ success: true, transactions });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
@@ -125,17 +150,16 @@ export function createApiApp() {
 
       res.json(result);
     } catch (err: any) {
-      console.error('Error in POST /api/transactions:', err);
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
-  app.delete('/api/transactions/:id', (req, res) => {
+  app.delete('/api/transactions/:id', async (req, res) => {
     try {
-      const ok = db.deleteTransaction(req.params.id);
+      const ok = await db.deleteTransaction(req.params.id);
       res.json({ success: ok });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
@@ -149,36 +173,36 @@ export function createApiApp() {
       const result = await sendWhatsAppNotification(toPhone, message);
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
   // Settings
-  app.get('/api/settings', (req, res) => {
+  app.get('/api/settings', async (req, res) => {
     try {
-      const settings = db.getSettings();
+      const settings = await db.getSettings();
       res.json({ success: true, settings });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
-  app.post('/api/settings', (req, res) => {
+  app.post('/api/settings', async (req, res) => {
     try {
-      const updated = db.updateSettings(req.body);
+      const updated = await db.updateSettings(req.body);
       res.json({ success: true, settings: updated });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 
   // Stats
-  app.get('/api/stats', (req, res) => {
+  app.get('/api/stats', async (req, res) => {
     try {
-      const stats = db.getStats();
+      const stats = await db.getStats();
       res.json({ success: true, stats });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
+      sendError(res, err);
     }
   });
 

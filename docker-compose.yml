@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: khata
+      POSTGRES_PASSWORD: khata_dev_pw
+      POSTGRES_DB: baki_khata
+    ports:
+      - '55432:5432'
+    volumes:
+      - baki_khata_pg_data:/var/lib/postgresql/data
+
+volumes:
+  baki_khata_pg_data:
