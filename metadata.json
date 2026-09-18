@@ -1,11 +1,4 @@
 {
-<<<<<<< HEAD
-  "name": "Digital Baki Khata",
-  "description": "ডিজিটাল বাকি ও ক্যাশ খাতা - কাস্টমার হিসাব, বাকি ট্র্যাকিং এবং হোয়াটসঅ্যাপ নোটিফিকেশন সিস্টেম।",
-  "requestFramePermissions": ["camera"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
-=======
   "name": "Remix AppCraft",
   "description": "An intuitive platform to design, build, and deploy custom mobile applications with ease.",
   "requestFramePermissions": [
@@ -15,4 +8,3 @@
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]
 }
->>>>>>> master
