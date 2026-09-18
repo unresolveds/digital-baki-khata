@@ -4,6 +4,10 @@
 track customer credit (baki) and cash transactions, running balances, and
 WhatsApp payment reminders.
 
+Built with **Next.js (App Router)**, **Prisma 7**, and **PostgreSQL**. There
+is no separate backend server — the API lives entirely in Next.js Route
+Handlers under `app/api/**`.
+
 ## Run locally
 
 **Prerequisites:** Node.js, and either Docker (for the bundled Postgres) or
@@ -11,37 +15,53 @@ your own PostgreSQL instance.
 
 1. Install dependencies:
    `npm install`
-2. Start a local Postgres (or point `DATABASE_URL` at your own):
+2. Start a local Postgres (or point at your own):
    `npm run db:up`
-3. Copy `.env.example` to `.env` and fill in `DATABASE_URL` (the default in
-   `.env.example` already matches the `db:up` container) and, optionally,
-   Twilio credentials for real WhatsApp sending.
-4. Run the app:
+3. Copy `.env.example` to `.env`. The defaults already match the `db:up`
+   container. Optionally add Twilio credentials for real WhatsApp sending.
+4. Apply the schema:
+   `npm run db:migrate`
+5. Seed demo data (optional — safe to skip for a genuinely empty start):
+   `npm run db:seed`
+6. Run the app:
    `npm run dev`
 
-The database schema and demo seed data are applied automatically on first
-request — no separate migration step is required, though `npm run
-db:migrate` is available to run it explicitly (e.g. as a deploy step).
+## Deploying to Vercel
 
-## Deploying
+Vercel auto-detects this as a Next.js project — no `vercel.json` is needed.
 
-- **Vercel:** `vercel.json` is already configured (serverless API at
-  `api/index.ts`, static frontend build). You must add a `DATABASE_URL`
-  environment variable in the Vercel project settings pointing at a real
-  hosted Postgres (e.g. Neon, Supabase, or Vercel Postgres) — the app will
-  not start without it, and it cannot reach a local Docker container.
-- **Traditional Node hosting** (Docker, a VPS, etc.): `npm run build` then
-  `npm start`.
+1. Create a Postgres database with a provider that works well with
+   serverless (Neon, Supabase, and Vercel Postgres are all good fits — they
+   give you both a **pooled** and a **direct** connection string).
+2. In the Vercel project's environment variables, set:
+   - `DATABASE_URL` — the **pooled** connection string. Used for all runtime
+     queries; a burst of concurrent serverless invocations would otherwise
+     exhaust Postgres's connection limit.
+   - `DIRECT_URL` — the **unpooled** connection string. Used only when
+     running migrations during the build (`prisma migrate deploy`) — a
+     transaction-mode pooler doesn't support the prepared statements
+     migrations need.
+   - Optionally `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+     `TWILIO_WHATSAPP_NUMBER`, `SHOP_NAME`.
+3. Deploy. The build command (`npm run build`) runs
+   `prisma generate && prisma migrate deploy && next build`, so the schema
+   is always up to date before the app starts serving traffic — no manual
+   migration step required.
+4. Demo data is **not** seeded automatically on deploy (a production
+   database shouldn't be silently populated with sample contacts). To seed
+   it once, run `DATABASE_URL=... DIRECT_URL=... npm run db:seed` locally
+   against the production database, or skip it entirely for a real deployment.
 
 ## Scripts
 
-| Script              | Purpose                                             |
-| -------------------- | ---------------------------------------------------- |
-| `npm run dev`        | Local dev server (Vite + Express, hot reload)        |
-| `npm run build`      | Production build: client bundle + server bundle      |
-| `npm run build:client` | Client bundle only (used by the Vercel build)      |
-| `npm start`           | Run the built production server                     |
-| `npm run db:up`       | Start the local Postgres container                   |
-| `npm run db:down`     | Stop it                                               |
-| `npm run db:migrate`  | Apply the schema/seed explicitly                     |
-| `npm run lint`        | Type-check with `tsc --noEmit`                        |
+| Script               | Purpose                                                        |
+| --------------------- | --------------------------------------------------------------- |
+| `npm run dev`         | Local dev server (Next.js + Turbopack, hot reload)             |
+| `npm run build`       | `prisma generate && prisma migrate deploy && next build`       |
+| `npm start`           | Run the built production server                                |
+| `npm run lint`        | Type-check with `tsc --noEmit`                                  |
+| `npm run db:up`       | Start the local Postgres container                              |
+| `npm run db:down`     | Stop it                                                          |
+| `npm run db:migrate`  | Create/apply a migration in dev (`prisma migrate dev`)          |
+| `npm run db:seed`     | Seed demo data (idempotent — only seeds an empty database)      |
+| `npm run db:studio`   | Open Prisma Studio, a GUI for browsing/editing the database     |

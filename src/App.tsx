@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -143,7 +145,12 @@ export default function App() {
 
   const handleDeleteTransaction = async (id: string) => {
     try {
-      await api.deleteTransaction(id);
+      const ok = await api.deleteTransaction(id);
+      if (!ok) {
+        alert('লেনদেনটি খুঁজে পাওয়া যায়নি — সম্ভবত ইতিমধ্যে মুছে ফেলা হয়েছে।');
+        await loadData();
+        return;
+      }
       await loadData();
       showToast('লেনদেনটি মুছে ফেলা হয়েছে। ব্যালেন্স আপডেট করা হয়েছে।');
     } catch (err: any) {
@@ -153,7 +160,13 @@ export default function App() {
 
   const handleDeleteContact = async (id: string) => {
     try {
-      await api.deleteContact(id);
+      const ok = await api.deleteContact(id);
+      if (!ok) {
+        alert('কাস্টমারটি খুঁজে পাওয়া যায়নি — সম্ভবত ইতিমধ্যে মুছে ফেলা হয়েছে।');
+        setIsCustomerDetailOpen(false);
+        await loadData();
+        return;
+      }
       await loadData();
       setIsCustomerDetailOpen(false);
       showToast('কাস্টমার একাউন্ট ও সকল রেকর্ড মুছে ফেলা হয়েছে।');

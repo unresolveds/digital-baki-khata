@@ -4,6 +4,7 @@ export const api = {
   async getStats(): Promise<DashboardStats> {
     const res = await fetch('/api/stats');
     const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to fetch stats');
     return data.stats;
   },
 
@@ -117,6 +118,7 @@ export const api = {
   async getSettings(): Promise<ShopSettings> {
     const res = await fetch('/api/settings');
     const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to fetch settings');
     return data.settings;
   },
 

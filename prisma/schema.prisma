@@ -1,0 +1,93 @@
+// Digital Baki Khata — Prisma schema.
+//
+// As of Prisma 7, connection URLs are no longer configured here — the CLI
+// (migrate/db push/studio) reads `datasource.url` from prisma.config.ts
+// (set to DIRECT_URL, unpooled), and the runtime PrismaClient in
+// lib/prisma.ts is given its own connection via a driver adapter
+// (@prisma/adapter-pg wrapping a `pg.Pool` built from DATABASE_URL, which
+// may be pooled). See both files for why they're allowed to differ.
+//
+// Fields use idiomatic camelCase on the Prisma/TypeScript side but are
+// explicitly @map'd to snake_case columns — the convention lib/db.ts's
+// raw $queryRaw calls (needed for the search filter's LIKE-escaping and
+// the stats aggregate) are written against.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TransactionType {
+  cash
+  credit
+}
+
+enum TransactionFlow {
+  in
+  out
+}
+
+enum WhatsAppStatus {
+  sent
+  simulated
+  pending
+  failed
+  direct_ready
+  skipped
+}
+
+model Contact {
+  id             String        @id @default(cuid())
+  name           String
+  phone          String
+  address        String        @default("")
+  note           String        @default("")
+  // Negative = customer owes (baki); positive = customer has advance credit.
+  // Only ever changed via an atomic `{ increment: delta }` update paired
+  // with the Transaction row that justifies it — see lib/db.ts.
+  currentBalance Decimal       @default(0) @map("current_balance")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime?     @map("updated_at")
+  transactions   Transaction[]
+
+  @@map("contacts")
+}
+
+model Transaction {
+  id         String  @id @default(cuid())
+  contactId  String  @map("contact_id")
+  contact    Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  // Denormalized snapshot of the contact's name/phone at the time of the
+  // transaction, so the ledger and receipts still read correctly even if
+  // the contact is later renamed (matches the original app's behavior).
+  contactName     String           @default("") @map("contact_name")
+  contactPhone    String           @default("") @map("contact_phone")
+  type            TransactionType
+  flow            TransactionFlow
+  amount          Decimal
+  description     String           @default("")
+  imageUrl        String           @default("") @map("image_url")
+  date            DateTime
+  createdAt       DateTime         @default(now()) @map("created_at")
+  whatsAppStatus  WhatsAppStatus?  @map("whatsapp_status")
+  whatsAppMessage String?          @map("whatsapp_message")
+
+  @@index([contactId])
+  @@index([date])
+  @@map("transactions")
+}
+
+/// Single-row table (id is always "default") holding the shop profile.
+/// twilioConfigured is derived from env vars at read time, not stored.
+model Settings {
+  id                   String @id @default("default")
+  shopName             String @map("shop_name")
+  ownerName            String @map("owner_name")
+  phone                String
+  address              String
+  twilioWhatsAppNumber String @map("twilio_whatsapp_number")
+
+  @@map("settings")
+}
