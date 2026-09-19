@@ -59,11 +59,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   // refills a row's price if it's still empty or unchanged since that same
   // suggestion, so editing a row by hand is never silently overwritten.
   const aiPriceByNameRef = useRef<Map<string, string>>(new Map());
-  // Last value this component itself wrote into description/amount from the
-  // item list, so a later item-list change only re-syncs a field the user
-  // hasn't since diverged from that computed value by typing their own.
-  const lastComputedDescriptionRef = useRef<string>('');
-  const lastComputedAmountRef = useRef<string>('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -87,35 +82,31 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setIsExtracting(false);
       setAiNotice(null);
       aiPriceByNameRef.current = new Map();
-      lastComputedDescriptionRef.current = '';
-      lastComputedAmountRef.current = '';
     }
   }, [isOpen, selectedContact, initialFlow, initialType, contacts]);
-
-  // Keeps বিবরণ/টাকার পরিমাণ in sync with the product list (joined names /
-  // summed prices) — but only into a field that's still empty or exactly
-  // equal to the last value this sync itself wrote, so a manual edit to
-  // either field is never clobbered by a later item-list change.
-  useEffect(() => {
-    if (lineItems.length === 0) return;
-    const computedDescription = lineItems.map((r) => r.name.trim()).filter(Boolean).join(', ');
-    const computedTotal = lineItems.reduce((sum, r) => sum + (parseFloat(r.price) || 0), 0);
-    const computedAmount = computedTotal > 0 ? String(computedTotal) : '';
-
-    setDescription((prev) => (prev === '' || prev === lastComputedDescriptionRef.current ? computedDescription : prev));
-    setAmount((prev) => (prev === '' || prev === lastComputedAmountRef.current ? computedAmount : prev));
-
-    lastComputedDescriptionRef.current = computedDescription;
-    lastComputedAmountRef.current = computedAmount;
-  }, [lineItems]);
 
   if (!isOpen) return null;
 
   const currentContact = contacts.find(c => (c._id || c.id) === contactId);
 
+  // Once there's at least one product row, বিবরণ and টাকার পরিমাণ are fully
+  // DERIVED from it (joined names / summed prices) rather than separately
+  // editable — this is what actually fixes the bug where those two fields
+  // could drift out of sync with the reviewed item list and submit a wrong
+  // amount. To change the total, edit the item list above; with no items
+  // at all (no photos, nothing added manually), both fields behave exactly
+  // like the original simple manual-entry form.
+  const hasLineItems = lineItems.length > 0;
+  const computedDescription = lineItems.map((r) => r.name.trim()).filter(Boolean).join(', ');
+  const lineItemsTotal = lineItems.reduce((sum, r) => sum + (parseFloat(r.price) || 0), 0);
+  const computedAmountStr = lineItemsTotal > 0 ? String(lineItemsTotal) : '';
+
+  const effectiveDescription = hasLineItems ? computedDescription : description;
+  const effectiveAmountStr = hasLineItems ? computedAmountStr : amount;
+
   // Dynamic balance preview calculation according to PDF logic:
   // If flow is 'in' (Paici), balance increases (+). If 'out' (Dici), balance decreases (-).
-  const numAmount = parseFloat(amount) || 0;
+  const numAmount = parseFloat(effectiveAmountStr) || 0;
   const currentBal = currentContact?.currentBalance || 0;
   const balanceModifier = flow === 'in' ? numAmount : -numAmount;
   const projectedBalance = currentBal + balanceModifier;
@@ -219,8 +210,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setLineItems((prev) => prev.filter((row) => row.id !== id));
   };
 
-  const lineItemsTotal = lineItems.reduce((sum, r) => sum + (parseFloat(r.price) || 0), 0);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -242,7 +231,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         type,
         flow,
         amount: numAmount,
-        description,
+        description: effectiveDescription,
         // The upload UI accepts several images to give the AI recognizer
         // more to work with, but the transaction record keeps a single
         // representative receipt image, matching the rest of the app
@@ -272,8 +261,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           setLineItems([]);
           setAiNotice(null);
           aiPriceByNameRef.current = new Map();
-          lastComputedDescriptionRef.current = '';
-          lastComputedAmountRef.current = '';
         }}
         className="h-12 flex-1 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.98]"
       >
@@ -563,8 +550,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             )}
 
             {/* Non-blocking fallback notice — recognition failing or finding
-                nothing never prevents manually filling in the form. */}
-            {!isExtracting && aiNotice && (
+                nothing never prevents manually filling in the form. Gated
+                on the item list still being empty: a stale "nothing found"
+                message from an earlier failed re-analysis must not linger
+                and contradict a list that already has real entries in it. */}
+            {!isExtracting && aiNotice && !hasLineItems && (
               <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
                 <span>{aiNotice}</span>
                 <button
@@ -640,26 +630,34 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             )}
           </div>
 
-          {/* 6. বিবরণ — পণ্যের তালিকা থেকে স্বয়ংক্রিয়ভাবে তৈরি, প্রয়োজনে সম্পাদনাযোগ্য */}
+          {/* 6. বিবরণ — যখন পণ্যের তালিকা আছে, এটি তালিকা থেকেই তৈরি হয় ও লক থাকে
+                (তালিকা সম্পাদনা করেই এটি বদলান); তালিকা খালি থাকলে সরাসরি লেখা যায়। */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              বিবরণ (পণ্য তালিকা থেকে স্বয়ংক্রিয় তৈরি হয়)
+              বিবরণ / পণ্যের নাম
+              {hasLineItems && <span className="ml-1 font-normal text-slate-400">— তালিকা থেকে তৈরি, উপরে সম্পাদনা করুন</span>}
             </label>
             <input
               type="text"
               id="input-tx-description"
               placeholder="যেমন: মিনিকেট চাল ২৫ কেজি, সোয়াবিন তেল ৫ লিটার"
-              value={description}
+              value={effectiveDescription}
               onChange={(e) => setDescription(e.target.value)}
-              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              readOnly={hasLineItems}
+              className={`h-12 w-full rounded-xl border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                hasLineItems
+                  ? 'cursor-default border-slate-200 bg-slate-50 text-slate-600'
+                  : 'border-slate-300 bg-white text-slate-800 focus:border-emerald-500'
+              }`}
             />
           </div>
 
-          {/* 7. টাকার পরিমাণ ও কুইক চিপস — পণ্যের দাম যোগফল থেকে স্বয়ংক্রিয় তৈরি হয় */}
+          {/* 7. টাকার পরিমাণ ও কুইক চিপস — পণ্যের তালিকা থাকলে এই ফিল্ড লক থাকে এবং
+                তালিকার যোগফল দেখায়, যাতে জমাকৃত টাকা কখনো তালিকার সাথে অমিল না হয়। */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               টাকার পরিমাণ (৳) <span className="text-rose-500">*</span>
-              <span className="ml-1 font-normal text-slate-400">— তালিকার যোগফল থেকে স্বয়ংক্রিয়</span>
+              {hasLineItems && <span className="ml-1 font-normal text-slate-400">— তালিকার যোগফল, উপরে সম্পাদনা করুন</span>}
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-lg font-bold text-slate-400">
@@ -671,38 +669,47 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 inputMode="decimal"
                 id="input-tx-amount"
                 placeholder="0.00"
-                value={amount}
+                value={effectiveAmountStr}
                 onChange={(e) => setAmount(e.target.value)}
+                readOnly={hasLineItems}
                 required
-                className="h-14 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-4 text-xl font-bold text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className={`h-14 w-full rounded-xl border pl-9 pr-4 text-xl font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                  hasLineItems
+                    ? 'cursor-default border-slate-200 bg-slate-50 text-slate-600'
+                    : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'
+                }`}
               />
             </div>
 
-            {/* Quick Amount Buttons */}
-            <div className="scrollbar-none -mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-              {[50, 100, 500, 1000, 2000, 5000].map((quickVal) => (
-                <button
-                  key={quickVal}
-                  type="button"
-                  onClick={() => {
-                    const current = parseFloat(amount) || 0;
-                    setAmount(String(current + quickVal));
-                  }}
-                  className="shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-200 active:scale-95"
-                >
-                  +৳{quickVal}
-                </button>
-              ))}
-              {amount && (
-                <button
-                  type="button"
-                  onClick={() => setAmount('')}
-                  className="shrink-0 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-100 active:scale-95"
-                >
-                  মুছে দিন
-                </button>
-              )}
-            </div>
+            {/* Quick Amount Buttons — only meaningful for pure manual entry
+                (no item list yet); once there's a list, the total is locked
+                to its sum, so these adjust an item's price row instead. */}
+            {!hasLineItems && (
+              <div className="scrollbar-none -mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+                {[50, 100, 500, 1000, 2000, 5000].map((quickVal) => (
+                  <button
+                    key={quickVal}
+                    type="button"
+                    onClick={() => {
+                      const current = parseFloat(amount) || 0;
+                      setAmount(String(current + quickVal));
+                    }}
+                    className="shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-200 active:scale-95"
+                  >
+                    +৳{quickVal}
+                  </button>
+                ))}
+                {amount && (
+                  <button
+                    type="button"
+                    onClick={() => setAmount('')}
+                    className="shrink-0 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-100 active:scale-95"
+                  >
+                    মুছে দিন
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 8. তারিখ */}

@@ -108,13 +108,18 @@ export async function POST(request: NextRequest) {
 
     parts.push(
       'These are photos of product packaging and/or a handwritten or printed shop receipt/memo from a small ' +
-        'Bangladeshi grocery shop. List EVERY distinct product or receipt line you can see across all the images ' +
-        '— read product names from packaging text, brand labels, or receipt lines. For each one, also read its ' +
-        'own price if it is legible next to that item (written with a ৳ or "Tk" symbol, Bengali or Latin ' +
-        'numerals, or a bare number). It is fine and expected to leave an individual item\'s price as null if ' +
-        'only that one price is unclear — still include the item itself; a missing price must never cause you ' +
-        'to drop the whole item. Only return an empty list if the images are too blurry, dark, or unrelated to ' +
-        'contain any legible product or receipt text at all.'
+        'Bangladeshi grocery shop. Handwritten Bengali memos are often messy shorthand or a running tally, not ' +
+        'clean itemized lines — do your best to separate it into distinct entries anyway. List EVERY distinct ' +
+        'product or receipt line you can identify across all the images — read product names from packaging ' +
+        'text, brand labels, or receipt lines. For each one, also read its own price if it is legible next to ' +
+        'that item (written with a ৳ or "Tk" symbol, Bengali or Latin numerals, or a bare number). It is fine ' +
+        'and expected to leave an individual item\'s price as null if only that one price is unclear — still ' +
+        'include the item itself; a missing price must never cause you to drop the whole item. If the specific ' +
+        'product NAME for a line is illegible or you are not reasonably confident in it, do not invent a ' +
+        'specific-sounding name — use a generic label instead (e.g. "অস্পষ্ট পণ্য ১") rather than a confident ' +
+        'guess that could be completely wrong; a vague-but-honest name is far better than a fluent-sounding ' +
+        'invented one. Only return an empty list if the images are too blurry, dark, or unrelated to contain ' +
+        'any legible product or receipt text at all.'
     );
 
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
