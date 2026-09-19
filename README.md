@@ -64,13 +64,16 @@ price input, auto-filled when that item's price is legible and left blank
 for manual entry when it isn't (reading each item's own price is far more
 reliable than trying to find one true total across a whole receipt, which
 the original single-amount design struggled with). Rows can be edited,
-deleted, or added by hand at any time. The overall description and amount
-fields sync automatically from this list (joined names / summed prices),
-but a manual edit to either is never silently overwritten by a later
-re-analysis. If nothing legible is found or `GEMINI_API_KEY` isn't set, the
-form falls back to fully manual entry with a non-blocking notice — it never
-prevents saving a transaction. Only the first uploaded photo is kept as the
-transaction's stored receipt image; the rest are used for recognition only.
+deleted, or added by hand at any time. As long as the item list has at
+least one row, the overall description and amount fields are **derived**
+from it (joined names / summed prices) and shown read-only — there's no
+separate, independently-editable copy of that data that could drift out of
+sync with what's actually itemized; to change the total, edit the item
+list. If nothing legible is found or `GEMINI_API_KEY` isn't set, the form
+falls back to fully manual entry (empty item list, free description/amount
+fields) with a non-blocking notice — it never prevents saving a
+transaction. Only the first uploaded photo is kept as the transaction's
+stored receipt image; the rest are used for recognition only.
 
 ## Scripts
 
