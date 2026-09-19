@@ -58,13 +58,18 @@ Vercel auto-detects this as a Next.js project — no `vercel.json` is needed.
 
 In the new-transaction form, uploading one or more product/receipt photos
 (camera or file picker, up to 5 images) sends them to Gemini
-(`app/api/ai/extract-transaction`) for OCR and product/price recognition,
-which auto-fills the description and amount fields. All auto-filled values
-stay fully editable, and a manual edit is never silently overwritten by a
-later re-analysis (e.g. after adding another photo). If nothing legible is
-found, the price is ambiguous, or `GEMINI_API_KEY` isn't set, the form
-falls back to manual entry with a non-blocking notice — it never prevents
-saving a transaction. Only the first uploaded photo is kept as the
+(`app/api/ai/extract-transaction`) for OCR and product recognition, which
+lists every distinct product it finds as its own row — each with its own
+price input, auto-filled when that item's price is legible and left blank
+for manual entry when it isn't (reading each item's own price is far more
+reliable than trying to find one true total across a whole receipt, which
+the original single-amount design struggled with). Rows can be edited,
+deleted, or added by hand at any time. The overall description and amount
+fields sync automatically from this list (joined names / summed prices),
+but a manual edit to either is never silently overwritten by a later
+re-analysis. If nothing legible is found or `GEMINI_API_KEY` isn't set, the
+form falls back to fully manual entry with a non-blocking notice — it never
+prevents saving a transaction. Only the first uploaded photo is kept as the
 transaction's stored receipt image; the rest are used for recognition only.
 
 ## Scripts

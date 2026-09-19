@@ -4,6 +4,7 @@ export const api = {
   async getStats(): Promise<DashboardStats> {
     const res = await fetch('/api/stats');
     const data = await res.json();
+    console.log(data)
     if (!data.success) throw new Error(data.error || 'Failed to fetch stats');
     return data.stats;
   },
@@ -134,15 +135,13 @@ export const api = {
 
   /**
    * AI-powered auto-fill: sends one or more base64 receipt/product images to
-   * Claude for OCR + product/price recognition. Never throws on a "nothing
-   * detected" or backend-error outcome — both resolve with detected:false so
-   * the caller can show a non-blocking fallback notice instead of treating
-   * this optional convenience feature as a hard failure.
+   * Gemini for OCR + per-product/price recognition. Never throws — a
+   * backend error or a genuinely empty result both resolve as an empty
+   * items list so the caller can show a non-blocking fallback notice
+   * instead of treating this optional convenience feature as a hard failure.
    */
   async extractTransactionDetails(images: string[]): Promise<{
-    detected: boolean;
-    description: string;
-    amount: number | null;
+    items: { name: string; price: number | null }[];
     error?: string;
   }> {
     try {
@@ -153,11 +152,11 @@ export const api = {
       });
       const data = await res.json();
       if (!data.success) {
-        return { detected: false, description: '', amount: null, error: data.error };
+        return { items: [], error: data.error };
       }
-      return { detected: data.detected, description: data.description || '', amount: data.amount ?? null };
+      return { items: Array.isArray(data.items) ? data.items : [] };
     } catch (err: any) {
-      return { detected: false, description: '', amount: null, error: err?.message };
+      return { items: [], error: err?.message };
     }
   },
 };

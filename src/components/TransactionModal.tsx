@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Camera, Image as ImageIcon, MessageCircle, AlertCircle, CheckCircle2, ArrowDownLeft, ArrowUpRight, Sparkles, Loader2 } from 'lucide-react';
+import { X, Camera, Image as ImageIcon, MessageCircle, AlertCircle, CheckCircle2, ArrowDownLeft, ArrowUpRight, Sparkles, Loader2, Plus } from 'lucide-react';
 import { Contact, ShopSettings, TransactionType, TransactionFlow } from '../types';
 import { api } from '../services/api';
 import { formatCurrency, compressImageFile, generateBakiMessage } from '../utils/helpers';
@@ -17,7 +17,17 @@ interface TransactionModalProps {
   onOpenNewContact: () => void;
 }
 
+interface LineItem {
+  id: string;
+  name: string;
+  price: string;
+}
+
 const MAX_IMAGES = 5;
+
+function newItemId(): string {
+  return `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
 
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   isOpen,
@@ -36,19 +46,24 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [amount, setAmount] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [images, setImages] = useState<string[]>([]);
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [successInfo, setSuccessInfo] = useState<any | null>(null);
 
-  // AI auto-fill state. The last AI-suggested values are tracked so a
-  // later re-analysis (e.g. after adding/removing an image) only refills
-  // a field the user hasn't since edited by hand — auto-fill should help,
-  // never silently overwrite a deliberate manual correction.
+  // AI auto-fill state.
   const [isExtracting, setIsExtracting] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
-  const lastAiDescriptionRef = useRef<string>('');
-  const lastAiAmountRef = useRef<string>('');
+  // Last AI-suggested price per item name (lowercased) — a re-analysis only
+  // refills a row's price if it's still empty or unchanged since that same
+  // suggestion, so editing a row by hand is never silently overwritten.
+  const aiPriceByNameRef = useRef<Map<string, string>>(new Map());
+  // Last value this component itself wrote into description/amount from the
+  // item list, so a later item-list change only re-syncs a field the user
+  // hasn't since diverged from that computed value by typing their own.
+  const lastComputedDescriptionRef = useRef<string>('');
+  const lastComputedAmountRef = useRef<string>('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -65,15 +80,34 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setAmount('');
       setDescription('');
       setImages([]);
+      setLineItems([]);
       setError(null);
       setSuccessInfo(null);
       setDate(new Date().toISOString().split('T')[0]);
       setIsExtracting(false);
       setAiNotice(null);
-      lastAiDescriptionRef.current = '';
-      lastAiAmountRef.current = '';
+      aiPriceByNameRef.current = new Map();
+      lastComputedDescriptionRef.current = '';
+      lastComputedAmountRef.current = '';
     }
   }, [isOpen, selectedContact, initialFlow, initialType, contacts]);
+
+  // Keeps বিবরণ/টাকার পরিমাণ in sync with the product list (joined names /
+  // summed prices) — but only into a field that's still empty or exactly
+  // equal to the last value this sync itself wrote, so a manual edit to
+  // either field is never clobbered by a later item-list change.
+  useEffect(() => {
+    if (lineItems.length === 0) return;
+    const computedDescription = lineItems.map((r) => r.name.trim()).filter(Boolean).join(', ');
+    const computedTotal = lineItems.reduce((sum, r) => sum + (parseFloat(r.price) || 0), 0);
+    const computedAmount = computedTotal > 0 ? String(computedTotal) : '';
+
+    setDescription((prev) => (prev === '' || prev === lastComputedDescriptionRef.current ? computedDescription : prev));
+    setAmount((prev) => (prev === '' || prev === lastComputedAmountRef.current ? computedAmount : prev));
+
+    lastComputedDescriptionRef.current = computedDescription;
+    lastComputedAmountRef.current = computedAmount;
+  }, [lineItems]);
 
   if (!isOpen) return null;
 
@@ -97,10 +131,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       })
     : '';
 
-  // Runs AI extraction across the full current image set and auto-fills
-  // description/amount — but only into fields still "pristine" (empty, or
-  // exactly equal to the last AI suggestion), so a value the user typed by
-  // hand is never silently overwritten by a later re-analysis.
+  // Runs AI extraction across the full current image set and merges the
+  // result into the product list — new products are added as new rows;
+  // a product already in the list only has its price refilled if that row
+  // is still empty or unchanged since the last suggestion for that same
+  // name. Existing rows are never removed by a re-analysis (only the "✕"
+  // button removes a row), so deleting a photo can't silently delete data
+  // the user already reviewed.
   const runAiExtraction = async (imageList: string[]) => {
     if (imageList.length === 0) {
       setAiNotice(null);
@@ -110,24 +147,30 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setAiNotice(null);
     try {
       const result = await api.extractTransactionDetails(imageList);
-      if (result.detected) {
-        setDescription((prev) => (prev === '' || prev === lastAiDescriptionRef.current ? result.description : prev));
-        lastAiDescriptionRef.current = result.description;
-
-        if (result.amount != null && result.amount > 0) {
-          const suggested = String(result.amount);
-          setAmount((prev) => (prev === '' || prev === lastAiAmountRef.current ? suggested : prev));
-          lastAiAmountRef.current = suggested;
-        } else {
-          // Confidence threshold not met (FRS §3): leave the amount field
-          // as-is for manual entry instead of guessing.
-          lastAiAmountRef.current = '';
-        }
+      if (result.items.length > 0) {
+        setLineItems((prev) => {
+          const next = [...prev];
+          for (const found of result.items) {
+            const trimmedName = found.name?.trim();
+            if (!trimmedName) continue;
+            const key = trimmedName.toLowerCase();
+            const priceStr = found.price != null && found.price > 0 ? String(found.price) : '';
+            const existingIdx = next.findIndex((row) => row.name.trim().toLowerCase() === key);
+            if (existingIdx === -1) {
+              next.push({ id: newItemId(), name: trimmedName, price: priceStr });
+            } else if (next[existingIdx].price === '' || next[existingIdx].price === aiPriceByNameRef.current.get(key)) {
+              next[existingIdx] = { ...next[existingIdx], price: priceStr };
+            }
+            aiPriceByNameRef.current.set(key, priceStr);
+          }
+          return next;
+        });
       } else {
-        setAiNotice('ছবিতে কোনো বিবরণ শনাক্ত করা যায়নি। অনুগ্রহ করে ম্যানুয়ালি লিখুন।');
+        if (result.error) console.error('AI extraction error:', result.error);
+        setAiNotice('ছবিতে কোনো পণ্য শনাক্ত করা যায়নি। অনুগ্রহ করে নিচে ম্যানুয়ালি যোগ করুন।');
       }
     } catch {
-      setAiNotice('ছবি বিশ্লেষণ করা যায়নি। অনুগ্রহ করে ম্যানুয়ালি লিখুন।');
+      setAiNotice('ছবি বিশ্লেষণ করা যায়নি। অনুগ্রহ করে ম্যানুয়ালি যোগ করুন।');
     } finally {
       setIsExtracting(false);
     }
@@ -159,6 +202,24 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setImages(nextImages);
     runAiExtraction(nextImages);
   };
+
+  const addLineItem = () => {
+    setLineItems((prev) => [...prev, { id: newItemId(), name: '', price: '' }]);
+  };
+
+  const updateLineItemName = (id: string, name: string) => {
+    setLineItems((prev) => prev.map((row) => (row.id === id ? { ...row, name } : row)));
+  };
+
+  const updateLineItemPrice = (id: string, price: string) => {
+    setLineItems((prev) => prev.map((row) => (row.id === id ? { ...row, price } : row)));
+  };
+
+  const removeLineItem = (id: string) => {
+    setLineItems((prev) => prev.filter((row) => row.id !== id));
+  };
+
+  const lineItemsTotal = lineItems.reduce((sum, r) => sum + (parseFloat(r.price) || 0), 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,9 +269,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           setAmount('');
           setDescription('');
           setImages([]);
+          setLineItems([]);
           setAiNotice(null);
-          lastAiDescriptionRef.current = '';
-          lastAiAmountRef.current = '';
+          aiPriceByNameRef.current = new Map();
+          lastComputedDescriptionRef.current = '';
+          lastComputedAmountRef.current = '';
         }}
         className="h-12 flex-1 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.98]"
       >
@@ -408,7 +471,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
           </div>
 
-          {/* 4. তারিখ ও ছবি / রসিদ সংযুক্তি — AI বিশ্লেষণ এর জন্য একাধিক ছবি নেওয়া যায় */}
+          {/* 4. পণ্য বা রসিদের ছবি — AI বিশ্লেষণ এর জন্য একাধিক ছবি নেওয়া যায় */}
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">
               <label className="block text-xs font-semibold text-slate-700">
@@ -416,12 +479,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </label>
               <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-600">
                 <Sparkles className="h-3 w-3" />
-                <span>AI স্বয়ংক্রিয় বিবরণ ও দাম সনাক্তকরণ</span>
+                <span>AI স্বয়ংক্রিয় পণ্য ও দাম সনাক্তকরণ</span>
               </span>
             </div>
             <p className="mb-2 text-[11px] leading-snug text-slate-400">
-              একাধিক ছবি দিলে (যেমন কয়েকটি পণ্যের প্যাকেট বা রসিদের একাধিক অংশ) AI সবগুলো
-              বিশ্লেষণ করে বিবরণ ও দাম আন্দাজ করবে — প্রথম ছবিটি লেনদেনের সাথে সংরক্ষিত হবে।
+              একাধিক ছবি দিলে (যেমন কয়েকটি পণ্যের প্যাকেট বা রসিদের একাধিক অংশ) AI প্রতিটি
+              পণ্য ও তার নিজস্ব দাম আলাদাভাবে সনাক্ত করে নিচে তালিকা আকারে দেখাবে —
+              প্রথম ছবিটি লেনদেনের সাথে সংরক্ষিত হবে।
             </p>
 
             <div className="flex items-center gap-2">
@@ -490,7 +554,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </div>
             )}
 
-            {/* Loading state while Claude analyzes the images */}
+            {/* Loading state while Gemini analyzes the images */}
             {isExtracting && (
               <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -515,27 +579,87 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             )}
           </div>
 
-          {/* 5. বিবরণ / মালের ফর্দ / নোট */}
+          {/* 5. পণ্যের তালিকা ও দাম — AI প্রতিটি পণ্য এখানে যোগ করে, প্রতিটির দাম আলাদাভাবে সম্পাদনাযোগ্য */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700">পণ্যের তালিকা ও দাম</label>
+              <button
+                type="button"
+                onClick={addLineItem}
+                className="flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-700 hover:underline"
+              >
+                <Plus className="h-3 w-3" />
+                <span>পণ্য যোগ করুন</span>
+              </button>
+            </div>
+
+            {lineItems.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-center text-xs text-slate-400">
+                উপরে ছবি দিন, অথবা "পণ্য যোগ করুন" চেপে ম্যানুয়ালি তালিকা তৈরি করুন।
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {lineItems.map((row) => (
+                  <div key={row.id} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={row.name}
+                      onChange={(e) => updateLineItemName(row.id, e.target.value)}
+                      placeholder="পণ্যের নাম"
+                      className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <div className="relative w-24 shrink-0 sm:w-28">
+                      <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-sm font-semibold text-slate-400">
+                        ৳
+                      </span>
+                      <input
+                        type="number"
+                        step="any"
+                        inputMode="decimal"
+                        value={row.price}
+                        onChange={(e) => updateLineItemPrice(row.id, e.target.value)}
+                        placeholder="0.00"
+                        className="h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pl-6 pr-2 text-sm font-semibold text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeLineItem(row.id)}
+                      className="flex h-11 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                      aria-label="পণ্য মুছুন"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
+                  <span>সর্বমোট (এই তালিকা অনুযায়ী)</span>
+                  <span>{formatCurrency(lineItemsTotal)}</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 6. বিবরণ — পণ্যের তালিকা থেকে স্বয়ংক্রিয়ভাবে তৈরি, প্রয়োজনে সম্পাদনাযোগ্য */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
-              বিবরণ / পণ্যের নাম (ঐচ্ছিক)
-              {isExtracting && <span className="ml-1 font-normal text-emerald-600">— AI দিয়ে পূরণ হচ্ছে...</span>}
+              বিবরণ (পণ্য তালিকা থেকে স্বয়ংক্রিয় তৈরি হয়)
             </label>
             <input
               type="text"
               id="input-tx-description"
-              placeholder="যেমন: মিনিকেট চাল ২৫ কেজি, সোয়াবিন তেল ৫ লিটার — অথবা ছবি দিন, AI নিজে পূরণ করবে"
+              placeholder="যেমন: মিনিকেট চাল ২৫ কেজি, সোয়াবিন তেল ৫ লিটার"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
-          {/* 6. টাকার পরিমাণ ও কুইক চিপস */}
+          {/* 7. টাকার পরিমাণ ও কুইক চিপস — পণ্যের দাম যোগফল থেকে স্বয়ংক্রিয় তৈরি হয় */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               টাকার পরিমাণ (৳) <span className="text-rose-500">*</span>
-              {isExtracting && <span className="ml-1 font-normal text-emerald-600">— AI দিয়ে পূরণ হচ্ছে...</span>}
+              <span className="ml-1 font-normal text-slate-400">— তালিকার যোগফল থেকে স্বয়ংক্রিয়</span>
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-lg font-bold text-slate-400">
@@ -581,7 +705,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
           </div>
 
-          {/* 7. তারিখ */}
+          {/* 8. তারিখ */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">তারিখ</label>
             <input
@@ -592,7 +716,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             />
           </div>
 
-          {/* 8. Live WhatsApp Notification Preview */}
+          {/* 9. Live WhatsApp Notification Preview */}
           {type === 'credit' && currentContact && numAmount > 0 && (
             <div className="space-y-1.5 rounded-xl border border-emerald-200/90 bg-emerald-50/70 p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-1 font-semibold text-emerald-800">

@@ -12,6 +12,13 @@ const MAX_IMAGES = 5;
 
 const SUPPORTED_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
+// One entry per product/line-item, each with its OWN price — asking the
+// model to read "this item's price, right next to it" is a far more
+// reliable OCR task than asking it to find "the one true total" across a
+// whole receipt, which is exactly what the previous single-amount design
+// did and why it so often came back empty. This also matches what the
+// user's transaction form actually needs: a per-item, per-price list.
+//
 // GenerateContentConfig.responseJsonSchema accepts a restricted JSON
 // Schema subset (per @google/genai's own type doc): $id, $defs, $ref,
 // $anchor, type, format, title, description, enum, items, prefixItems,
@@ -24,27 +31,32 @@ const EXTRACTION_SCHEMA = {
   properties: {
     items: {
       type: 'array',
-      items: { type: 'string' },
+      items: {
+        type: 'object',
+        properties: {
+          name: {
+            type: 'string',
+            description:
+              'The product name or receipt line-item text, as shown on the packaging or receipt line (keep visible sizes/weights like "25kg" or "5 litre" and brand names).',
+          },
+          price: {
+            anyOf: [{ type: 'number' }, { type: 'null' }],
+            description:
+              "This specific item's own price (or its line total on a receipt), as a plain number with no currency symbol or thousands separators. Return null for THIS item only if just its price is illegible — never omit the item itself just because its price is unclear.",
+          },
+        },
+        required: ['name', 'price'],
+      },
       description:
-        'Distinct product names or brief line-item descriptions detected across all provided images, in the order they appear (from packaging text, brand names, or handwritten/printed receipt lines). Empty array if nothing legible was found.',
-    },
-    amount: {
-      anyOf: [{ type: 'number' }, { type: 'null' }],
-      description:
-        'The single clear total price or item price shown, as a plain number with no currency symbol and no thousands separators. Return null — never guess — if the price is unclear, missing, or there are multiple ambiguous totals with no single clear answer.',
-    },
-    detected: {
-      type: 'boolean',
-      description: 'True if any legible product name, memo text, or price was found in the images at all.',
+        'One entry per DISTINCT product or receipt line visible across ALL provided images. List every one you can identify — do not summarize, merge, or skip items. Empty array only if the images contain no legible product or receipt text at all.',
     },
   },
-  required: ['items', 'amount', 'detected'],
+  required: ['items'],
 };
 
-interface Extraction {
-  items: string[];
-  amount: number | null;
-  detected: boolean;
+interface ExtractedItem {
+  name: string;
+  price: number | null;
 }
 
 function parseDataUrl(dataUrl: string): { mediaType: string; base64: string } | null {
@@ -53,6 +65,15 @@ function parseDataUrl(dataUrl: string): { mediaType: string; base64: string } | 
   const [, mediaType, base64] = match;
   if (!SUPPORTED_MEDIA_TYPES.has(mediaType)) return null;
   return { mediaType, base64 };
+}
+
+// Models sometimes wrap JSON in a markdown code fence even when
+// responseMimeType is set to application/json — strip it defensively
+// rather than let a cosmetic wrapper turn into a false "nothing found".
+function extractJsonText(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  return fenced ? fenced[1] : trimmed;
 }
 
 export async function POST(request: NextRequest) {
@@ -86,12 +107,14 @@ export async function POST(request: NextRequest) {
     }
 
     parts.push(
-      'These are photos of product packaging and/or a handwritten or printed shop receipt/memo from a ' +
-        'small Bangladeshi grocery shop. Identify every distinct product name visible (from packaging text, ' +
-        'brand names, or receipt line items) and the clearest total or single item price shown. Prices may be ' +
-        'written with a ৳ or "Tk" symbol, in Bengali or Latin numerals, or as a bare number. If several ' +
-        'different totals appear with no clear single answer, or no price is legible at all, return null for ' +
-        'amount rather than guessing.'
+      'These are photos of product packaging and/or a handwritten or printed shop receipt/memo from a small ' +
+        'Bangladeshi grocery shop. List EVERY distinct product or receipt line you can see across all the images ' +
+        '— read product names from packaging text, brand labels, or receipt lines. For each one, also read its ' +
+        'own price if it is legible next to that item (written with a ৳ or "Tk" symbol, Bengali or Latin ' +
+        'numerals, or a bare number). It is fine and expected to leave an individual item\'s price as null if ' +
+        'only that one price is unclear — still include the item itself; a missing price must never cause you ' +
+        'to drop the whole item. Only return an empty list if the images are too blurry, dark, or unrelated to ' +
+        'contain any legible product or receipt text at all.'
     );
 
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
@@ -107,27 +130,28 @@ export async function POST(request: NextRequest) {
 
     const text = response.text;
     if (!text) {
-      return NextResponse.json({ success: true, detected: false, description: '', amount: null });
+      console.error('AI extraction: empty response text', JSON.stringify(response).slice(0, 500));
+      return NextResponse.json({ success: true, items: [] });
     }
 
-    let parsed: Extraction;
+    let parsed: { items?: unknown };
     try {
-      parsed = JSON.parse(text);
+      parsed = JSON.parse(extractJsonText(text));
     } catch (err) {
       console.error('AI extraction returned non-JSON output:', text);
-      return NextResponse.json({ success: true, detected: false, description: '', amount: null });
+      return NextResponse.json({ success: true, items: [] });
     }
 
-    if (!parsed.detected || !Array.isArray(parsed.items) || parsed.items.length === 0) {
-      return NextResponse.json({ success: true, detected: false, description: '', amount: null });
-    }
+    const items: ExtractedItem[] = Array.isArray(parsed.items)
+      ? parsed.items
+          .filter((it: any): it is { name: string; price: unknown } => it && typeof it.name === 'string' && it.name.trim() !== '')
+          .map((it: any) => ({
+            name: it.name.trim(),
+            price: typeof it.price === 'number' && isFinite(it.price) && it.price > 0 ? it.price : null,
+          }))
+      : [];
 
-    return NextResponse.json({
-      success: true,
-      detected: true,
-      description: parsed.items.join(', '),
-      amount: typeof parsed.amount === 'number' ? parsed.amount : null,
-    });
+    return NextResponse.json({ success: true, items });
   } catch (err: any) {
     console.error('AI transaction extraction failed:', err);
     return NextResponse.json({ success: false, error: 'ছবি বিশ্লেষণ করা যায়নি।' }, { status: 500 });
