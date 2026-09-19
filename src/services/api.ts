@@ -4,7 +4,6 @@ export const api = {
   async getStats(): Promise<DashboardStats> {
     const res = await fetch('/api/stats');
     const data = await res.json();
-    console.log(data)
     if (!data.success) throw new Error(data.error || 'Failed to fetch stats');
     return data.stats;
   },
@@ -12,6 +11,7 @@ export const api = {
   async getContacts(): Promise<Contact[]> {
     const res = await fetch('/api/contacts');
     const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to fetch contacts');
     return data.contacts || [];
   },
 
@@ -72,6 +72,7 @@ export const api = {
 
     const res = await fetch(`/api/transactions?${params.toString()}`);
     const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to fetch transactions');
     return data.transactions || [];
   },
 
@@ -130,6 +131,7 @@ export const api = {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to update settings');
     return data.settings;
   },
 
