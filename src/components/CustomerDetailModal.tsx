@@ -34,22 +34,16 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   const isBaki = contact.currentBalance < 0;
   const isAdvance = contact.currentBalance > 0;
 
-  // Filter transactions for this customer
   const customerTxs = transactions
-    .filter(t => t.contactId === (contact._id || contact.id))
-    .filter(t => filterType === 'all' ? true : t.type === filterType)
+    .filter((t) => t.contactId === (contact._id || contact.id))
+    .filter((t) => filterType === 'all' ? true : t.type === filterType)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  // WhatsApp reminder message
   const reminderMessage = isBaki
     ? `প্রিয় ${contact.name},\nআসসালামু আলাইকুম। ${settings.shopName || 'আমাদের দোকান'} থেকে আপনার বর্তমান মোট বাকি হিসাব ৳${Math.abs(contact.currentBalance)} টাকা।\nঅনুগ্রহ করে সুবিধাজনক সময়ে বাকি টাকা পরিশোধ করার জন্য অনুরোধ করা হচ্ছে।\n- ধন্যবাদ, ${settings.shopName} (${settings.phone || ''})`
     : `প্রিয় ${contact.name},\n${settings.shopName || 'আমাদের দোকান'} থেকে আপনার বর্তমান হিসাব বিবরণী: ব্যালেন্স ৳${Math.abs(contact.currentBalance)} টাকা।\n- ধন্যবাদ, ${settings.shopName}।`;
 
   const waUrl = createWhatsAppUrl(contact.phone, reminderMessage);
-
-  const handlePrint = () => {
-    window.print();
-  };
 
   return (
     <Sheet
@@ -75,16 +69,16 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
       maxWidthClass="sm:max-w-3xl"
       headerActions={
         <button
-          onClick={handlePrint}
+          onClick={() => window.print()}
           title="খতিয়ান প্রিন্ট করুন"
           aria-label="খতিয়ান প্রিন্ট করুন"
-          className="hidden h-9 w-9 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-800 sm:flex"
+          className="hidden h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:flex"
         >
           <Printer className="h-4 w-4" />
         </button>
       }
       footer={
-        <div className="flex items-center justify-between gap-3 text-xs">
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => {
@@ -93,50 +87,60 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                 onClose();
               }
             }}
-            className="flex h-11 items-center gap-1 rounded-xl px-3 font-medium text-rose-600 transition-colors hover:bg-rose-50 active:scale-95"
+            className="flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-rose-600 transition-colors hover:bg-rose-50 active:scale-95"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-4 w-4" />
             <span>একাউন্ট মুছুন</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="h-11 rounded-xl bg-slate-200 px-5 font-medium text-slate-700 transition-colors hover:bg-slate-300 active:scale-95"
+            className="h-11 rounded-xl bg-slate-100 px-6 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200 active:scale-95"
           >
             বন্ধ করুন
           </button>
         </div>
       }
     >
-      {/* Balance & Quick Actions */}
-      <div className="border-b border-slate-200 bg-white p-4 sm:p-5">
-        <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-3 sm:gap-4">
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50 p-3.5 sm:col-span-1 sm:block">
+      {/* ── Balance & Quick Actions ── */}
+      <div className="border-b border-slate-100 p-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+          {/* Balance tile */}
+          <div
+            className={`flex items-center justify-between gap-3 rounded-2xl p-4 sm:block sm:p-4 ${
+              isBaki
+                ? 'bg-rose-50 ring-1 ring-rose-200/80'
+                : isAdvance
+                  ? 'bg-emerald-50 ring-1 ring-emerald-200/80'
+                  : 'bg-slate-50 ring-1 ring-slate-200/80'
+            }`}
+          >
             <div>
               <span className="block text-xs font-medium text-slate-500">বর্তমান ব্যালেন্স</span>
               <div
-                className={`mt-0.5 text-2xl font-black ${
-                  isBaki ? 'text-rose-600' : isAdvance ? 'text-emerald-600' : 'text-slate-700'
+                className={`mt-1 text-2xl font-black tracking-tight ${
+                  isBaki ? 'text-rose-600' : isAdvance ? 'text-emerald-600' : 'text-slate-600'
                 }`}
               >
-                {formatCurrency(contact.currentBalance)}
+                {formatCurrency(Math.abs(contact.currentBalance))}
               </div>
             </div>
-            <span className="mt-0.5 block shrink-0 text-right text-[11px] leading-snug text-slate-500 sm:text-left">
+            <span className="block shrink-0 text-right text-xs leading-snug text-slate-500 sm:mt-1 sm:text-left">
               {isBaki
                 ? 'কাস্টমার থেকে বাকি পাওনা'
                 : isAdvance
-                  ? 'কাস্টমারের অগ্রিম জমা আছে'
+                  ? 'কাস্টমারের অগ্রিম জমা'
                   : 'কোনো বাকি বা পাওনা নেই'}
             </span>
           </div>
 
+          {/* Action buttons */}
           <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-3">
             <button
               type="button"
               onClick={() => onAddTransaction(contact, 'in', 'credit')}
-              className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-xs font-semibold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-[0.97]"
+              className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-sm font-semibold text-white shadow-sm shadow-emerald-600/25 transition-all hover:bg-emerald-700 active:scale-[0.97]"
             >
               <ArrowDownLeft className="h-4 w-4 shrink-0" />
               <span>টাকা পেয়েছি</span>
@@ -145,7 +149,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
             <button
               type="button"
               onClick={() => onAddTransaction(contact, 'out', 'credit')}
-              className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-rose-600 text-xs font-semibold text-white shadow-xs transition-all hover:bg-rose-700 active:scale-[0.97]"
+              className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-rose-600 text-sm font-semibold text-white shadow-sm shadow-rose-600/25 transition-all hover:bg-rose-700 active:scale-[0.97]"
             >
               <ArrowUpRight className="h-4 w-4 shrink-0" />
               <span>বাকি দিয়েছি</span>
@@ -155,7 +159,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
               href={waUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="col-span-2 flex h-12 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#20bd5a] active:scale-[0.97] sm:col-span-1"
+              className="col-span-2 flex h-12 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] text-sm font-semibold text-white shadow-sm shadow-[#25D366]/25 transition-all hover:bg-[#20bd5a] active:scale-[0.97] sm:col-span-1"
               title="হোয়াটসঅ্যাপে সরাসরি মেসেজ পাঠান"
             >
               <MessageCircle className="h-4 w-4 shrink-0" />
@@ -165,14 +169,20 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
         </div>
       </div>
 
-      {/* Ledger History */}
-      <div className="p-4 sm:p-5">
-        <div className="mb-3 flex flex-col gap-2.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-            <FileText className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>লেনদেনের খতিয়ান ({customerTxs.length})</span>
+      {/* ── Ledger History ── */}
+      <div className="p-5">
+        <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-100">
+              <FileText className="h-3.5 w-3.5 text-emerald-600" />
+            </span>
+            লেনদেনের খতিয়ান
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+              {customerTxs.length}
+            </span>
           </h3>
 
+          {/* Filter tabs */}
           <div className="scrollbar-none flex items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 text-xs font-medium text-slate-600">
             {([
               { key: 'all', label: 'সব' },
@@ -183,7 +193,9 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                 key={f.key}
                 onClick={() => setFilterType(f.key)}
                 className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 transition-colors ${
-                  filterType === f.key ? 'bg-white font-semibold text-slate-900 shadow-xs' : 'hover:text-slate-900'
+                  filterType === f.key
+                    ? 'bg-white font-semibold text-slate-900 shadow-xs'
+                    : 'hover:text-slate-900'
                 }`}
               >
                 {f.label}
@@ -193,41 +205,46 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
         </div>
 
         {customerTxs.length === 0 ? (
-          <div className="py-12 text-center text-slate-400">
-            <FileText className="mx-auto mb-2 h-10 w-10 opacity-40" />
-            <p className="text-sm">এই কাস্টমারের এখনও কোনো লেনদেন রেকর্ড নেই।</p>
+          <div className="rounded-2xl border border-dashed border-slate-200 py-14 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
+              <FileText className="h-6 w-6 text-slate-400" />
+            </div>
+            <p className="text-sm font-medium text-slate-500">এখনও কোনো লেনদেন নেই</p>
             <p className="mt-1 text-xs text-slate-400">
-              উপরে 'টাকা পেয়েছি' বা 'বাকি দিয়েছি' বাটনে ক্লিক করে এন্ট্রি দিন।
+              উপরে বাটনে ক্লিক করে প্রথম এন্ট্রি দিন।
             </p>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {customerTxs.map((tx) => {
               const isIn = tx.flow === 'in';
               return (
                 <div
                   key={tx._id || tx.id}
-                  className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-2xs transition-all hover:border-slate-300 sm:p-3.5"
+                  className="flex items-start justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-xs transition-shadow hover:shadow-sm"
                 >
-                  <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    {/* Flow icon */}
                     <div
                       className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                         isIn
-                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-600'
-                          : 'border border-rose-200 bg-rose-50 text-rose-600'
+                          ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/60'
+                          : 'bg-rose-50 text-rose-600 ring-1 ring-rose-200/60'
                       }`}
                     >
-                      {isIn ? <ArrowDownLeft className="h-5 w-5" /> : <ArrowUpRight className="h-5 w-5" />}
+                      {isIn ? <ArrowDownLeft className="h-4.5 w-4.5" /> : <ArrowUpRight className="h-4.5 w-4.5" />}
                     </div>
 
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="text-sm font-semibold text-slate-900">
-                          {isIn ? 'পেয়েছি (জমা)' : 'দিয়েছি (বাকি)'}
+                          {isIn ? 'পেয়েছি' : 'দিয়েছি'}
                         </span>
                         <span
-                          className={`rounded px-1.5 py-px text-[10px] font-medium ${
-                            tx.type === 'credit' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'
+                          className={`rounded-md px-1.5 py-px text-[10px] font-semibold ${
+                            tx.type === 'credit'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-violet-100 text-violet-800'
                           }`}
                         >
                           {tx.type === 'credit' ? 'বাকি' : 'নগদ'}
@@ -248,46 +265,45 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                           <button
                             type="button"
                             onClick={() => onViewReceipt(tx.imageUrl!)}
-                            className="flex items-center gap-0.5 font-medium text-emerald-600 underline hover:text-emerald-700"
+                            className="flex items-center gap-0.5 font-medium text-emerald-600 hover:text-emerald-700 hover:underline"
                           >
                             <ImageIcon className="h-3 w-3" />
-                            <span>রসিদের ছবি</span>
+                            <span>রসিদ দেখুন</span>
                           </button>
                         )}
 
                         {tx.whatsAppStatus && (
                           <span className="flex items-center gap-1 text-[10px] text-slate-400">
                             <MessageCircle className="h-3 w-3 text-emerald-500" />
-                            <span>{tx.whatsAppStatus === 'sent' ? 'WhatsApp সেন্ড' : 'WhatsApp তৈরি'}</span>
+                            <span>{tx.whatsAppStatus === 'sent' ? 'WhatsApp সেন্ট' : 'WhatsApp রেডি'}</span>
                           </span>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Amount & Delete */}
-                  <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+                  {/* Amount & delete */}
+                  <div className="flex shrink-0 items-center gap-2">
                     <div
-                      className={`text-right text-[15px] font-bold tracking-tight sm:text-base ${
+                      className={`text-right text-base font-bold tracking-tight ${
                         isIn ? 'text-emerald-600' : 'text-rose-600'
                       }`}
                     >
-                      {isIn ? '+' : '-'}
-                      {formatCurrency(tx.amount)}
+                      {isIn ? '+' : '-'}{formatCurrency(tx.amount)}
                     </div>
 
                     <button
                       type="button"
                       onClick={() => {
-                        if (confirm('আপনি কি এই লেনদেনটি বাতিল/মুছে ফেলতে চান? এতে কাস্টমারের ব্যালেন্স আগের অবস্থায় ফিরে যাবে।')) {
+                        if (confirm('এই লেনদেনটি বাতিল করলে কাস্টমারের ব্যালেন্স আগের অবস্থায় ফিরে যাবে। নিশ্চিত?')) {
                           onDeleteTransaction(tx._id || tx.id);
                         }
                       }}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-rose-50 hover:text-rose-600 active:scale-90"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-rose-50 hover:text-rose-500 active:scale-90"
                       title="লেনদেন বাতিল করুন"
                       aria-label="লেনদেন বাতিল করুন"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>

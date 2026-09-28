@@ -16,7 +16,7 @@ interface SheetProps {
 }
 
 /**
- * Modal shell: a drag-dismissable bottom sheet on phones, a centered dialog on
+ * Modal shell: drag-dismissable bottom sheet on phones, centred dialog on
  * tablets and desktop. Locks page scroll and closes on Escape / backdrop tap.
  */
 export const Sheet: React.FC<SheetProps> = ({
@@ -31,13 +31,10 @@ export const Sheet: React.FC<SheetProps> = ({
 }) => {
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  // Once a drag begins we keep the inline transform in play: a running CSS
-  // animation outranks inline styles, and re-enabling it would replay the
-  // slide-up instead of snapping the sheet back.
   const [hasDragged, setHasDragged] = useState(false);
   const dragStartRef = useRef<number | null>(null);
 
-  // Lock the page behind the sheet so only the sheet body scrolls
+  // Lock page scroll behind the sheet
   useEffect(() => {
     if (!isOpen) return;
     const previous = document.body.style.overflow;
@@ -68,7 +65,6 @@ export const Sheet: React.FC<SheetProps> = ({
   const handleTouchMove = (e: React.TouchEvent) => {
     if (dragStartRef.current === null) return;
     const delta = e.touches[0].clientY - dragStartRef.current;
-    // Downward drags only — an upward pull should not lift the sheet off screen
     if (delta > 0) {
       setHasDragged(true);
       setIsDragging(true);
@@ -91,7 +87,7 @@ export const Sheet: React.FC<SheetProps> = ({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] animate-fade-in"
+        className="absolute inset-0 bg-slate-900/50 backdrop-blur-[3px] animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -99,7 +95,7 @@ export const Sheet: React.FC<SheetProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        className={`relative flex w-full ${maxWidthClass} max-h-[93dvh] sm:max-h-[88vh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-sheet sm:rounded-2xl sm:border sm:border-slate-200`}
+        className={`relative flex w-full ${maxWidthClass} max-h-[94dvh] sm:max-h-[90vh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-sheet sm:rounded-3xl sm:border sm:border-slate-200/60`}
         style={
           hasDragged
             ? {
@@ -110,46 +106,50 @@ export const Sheet: React.FC<SheetProps> = ({
             : undefined
         }
       >
-        {/* Drag handle + header double as the grab area so body scrolling stays intact */}
+        {/* Drag handle + header */}
         <div
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="shrink-0 border-b border-slate-100 bg-slate-50/80"
+          className="shrink-0 bg-white"
         >
-          <div className="flex justify-center pt-2.5 pb-1 sm:hidden">
-            <span className="h-1.5 w-11 rounded-full bg-slate-300" />
+          {/* Drag pill — phones only */}
+          <div className="flex justify-center pb-1 pt-3 sm:hidden">
+            <span className="h-1 w-10 rounded-full bg-slate-200" />
           </div>
 
-          <div className="flex items-start justify-between gap-3 px-4 pb-3.5 pt-2 sm:px-5 sm:pt-4">
+          <div className="flex items-start justify-between gap-3 px-5 pb-4 pt-3 sm:pt-5 sm:pb-4">
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-base font-bold text-slate-900 sm:text-lg">{title}</h2>
               {subtitle && (
-                <p className="mt-0.5 text-[11px] leading-snug text-slate-500 sm:text-xs">
+                <p className="mt-0.5 text-xs leading-snug text-slate-500">
                   {subtitle}
                 </p>
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1 pt-0.5">
               {headerActions}
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="বন্ধ করুন"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 active:scale-95"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 active:scale-95"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4.5 w-4.5" />
               </button>
             </div>
           </div>
+
+          {/* Hairline divider */}
+          <div className="h-px bg-slate-100" />
         </div>
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto touch-scroll">{children}</div>
 
         {footer && (
-          <div className="shrink-0 border-t border-slate-100 bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-5 sm:pb-3">
+          <div className="shrink-0 border-t border-slate-100 bg-white px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
             {footer}
           </div>
         )}
